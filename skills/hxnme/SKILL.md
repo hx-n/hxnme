@@ -1,6 +1,6 @@
 ---
 name: hxnme
-description: Build apps and plugins on the hxnme haxelib (package `hxn.me`), the kernel of the hxn media engine, on HashLink, Ash, hxcpp, CPPIA and wasm. Use when an app selects hxnme plugins or sets its metadata in hxnme.toml. Also use when it runs or packages through the hxn command, or when writing a plugin or changing the kernel.
+description: Build apps and plugins on the hxnme haxelib (package `hxn.me`), the kernel of the hxn media engine, on HashLink, Ash, hxcpp, CPPIA and wasm. Use when an app selects hxnme plugins or sets its metadata in hxnme.toml. Use it also for an app that runs or packages through the hxn command, for a new plugin, and for changes to the kernel.
 ---
 
 # hxnme
@@ -26,9 +26,10 @@ compile each time. `--ash` and `HXN_ASH` select Ash as on the desktop.
 
 `hxn me dev android [<file.hxml>]` builds the app for the device or emulator
 that `adb` reaches (`ANDROID_SERIAL` chooses one), installs it and prints its
-output. A changed asset loads in the running app through `adb reverse`. Code,
-`hxnme.toml` and program file changes build, install and restart the app. The
-app needs the window plugin, `ANDROID_HOME` and an Ash that builds for Android.
+output. The app holds the Ash VM: changed code and assets load in the running
+app through `adb reverse`, and a change that Ash refuses restarts it without a new
+install. `hxnme.toml` and program file changes build, install and restart the app.
+The app needs the window plugin, `ANDROID_HOME` and Ash 0.1.25 or later.
 
 ## Setup
 
@@ -106,9 +107,14 @@ or mistyped method are compile errors. Give each plugin a description with
 ## Systems
 
 Systems are static functions with `@:system(Phase, after = ..., before = ...,
-description = "...")`. The phases run in the order `Start` (once), `Begin`
-(once a frame, where plugins turn platform events into state), `Fixed`
-(once for each fixed step), `Update` and `Render`. `after` and `before` take
+description = "...")`. The phases run in this order:
+
+- `Start`, once.
+- `Begin`, once a frame. Plugins turn platform events into state here.
+- `Fixed`, once for each fixed step.
+- `Update`, then `Render`.
+
+`after` and `before` take
 one name or an array of names. Each name is a system (`move`,
 `Movement.move`) or a class of systems (`Movement`). For a class, the
 constraint applies to its systems in the same phase. Give each system a

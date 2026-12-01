@@ -13,15 +13,27 @@ class Update {
 	/** `files` holds the asset files that changed, by their path in the bundled assets. **/
 	public final files:Map<String, Bytes>;
 
-	public function new(code:Bool, files:Map<String, Bytes>) {
-		this.code = code;
+	/**
+		`program` holds the new bytecode when the app has to write it over its own program
+		file before it loads it, as an app on Android does. It is null when the command
+		already put the new bytecode in place.
+	**/
+	public final program:Null<Bytes>;
+
+	public function new(code:Bool, files:Map<String, Bytes>, ?program:Bytes) {
+		this.code = code || program != null;
 		this.files = files;
+		this.program = program;
 	}
 
 	/** Returns the update as bytes, for `read`. **/
 	public function write():Bytes {
 		var out = new BytesOutput();
-		out.writeByte(code ? 1 : 0);
+		out.writeByte((code ? 1 : 0) | (program != null ? 2 : 0));
+		if (program != null) {
+			out.writeInt32(program.length);
+			out.write(program);
+		}
 		for (path => bytes in files) {
 			var name = Bytes.ofString(path);
 			out.writeInt32(name.length);
@@ -35,12 +47,13 @@ class Update {
 	/** Returns the update that `write` made `bytes` from. **/
 	public static function read(bytes:Bytes):Update {
 		var input = new BytesInput(bytes);
-		var code = input.readByte() == 1;
+		var flags = input.readByte();
+		var program = flags & 2 != 0 ? input.read(input.readInt32()) : null;
 		var files = new Map<String, Bytes>();
 		while (input.position < input.length) {
 			var path = input.readString(input.readInt32());
 			files.set(path, input.read(input.readInt32()));
 		}
-		return new Update(code, files);
+		return new Update(flags & 1 != 0, files, program);
 	}
 }

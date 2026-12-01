@@ -6,9 +6,10 @@ import hxn.cli.Context;
 	Runs an app on Ash with hot reload of its code and assets. On the desktop,
 	the running app keeps its state when it can load a change. With web, a
 	local server reloads the page after a successful build. With android, the
-	app runs on the connected device or emulator: a changed asset loads in the
-	running app, and other changes install the app again and restart it. A
-	failed build leaves the running app or page as it is.
+	app runs on the connected device or emulator, and changed code and assets
+	load in the running app. A change to hxnme.toml or the program file installs
+	the app again and restarts it. A failed build leaves the running app or page
+	as it is.
 **/
 class DevCommand implements hxn.cli.Command {
 	/** The program file, web to run in a browser, or android to run on Android. **/

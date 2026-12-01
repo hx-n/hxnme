@@ -24,8 +24,8 @@ The command watches these files:
 - `hxnme.toml` and the program file.
 
 If the app does not compile, the command prints the errors, and the running app stays
-as it is. If the app crashes, it starts again after the next change. The command ends
-when the app exits with status 0, for example because you close its window.
+as it is. If the app crashes, it starts again after the next change. When the app exits
+with status 0, for example because you close its window, the command ends.
 
 ## Code hot reload
 
@@ -98,26 +98,31 @@ reaches:
 hxn me dev android
 ```
 
-To use another program file, pass its name. Set `ANDROID_SERIAL` to choose a device
-when more than one is connected:
+To use another program file, pass its name. If more than one device is connected, set
+`ANDROID_SERIAL` to choose one:
 
 ```
 ANDROID_SERIAL=emulator-5554 hxn me dev android tools.hxml --ash ~/ash/ash
 ```
 
 The command builds the app with `hxn build` for the device, installs the APK and starts
-it. The app's output goes to the terminal. The app must use the window plugin, whose
-host starts the app on Android. The command needs the Android SDK under `ANDROID_HOME`,
-the Android NDK that Ash links with, and an Ash that builds for Android.
+it. The app holds the Ash VM, as `ash --hot-reload` does on the desktop, so it can load
+new code while it runs. The app's output goes to the terminal. The app must use the
+window plugin, whose host starts the app on Android. The command needs the Android SDK
+under `ANDROID_HOME`, the Android NDK that Ash links with, and Ash 0.1.25 or later.
 
 The command watches the same sources, assets, project file and program file as the
-desktop command, and compiles each change on one Haxe compiler first:
+desktop command, and compiles each change on one Haxe compiler first. It sends changes
+to the running app through `adb reverse`:
 
-- After an asset changes, the command sends the file to the running app through
-  `adb reverse`. The app loads it in place, as on the desktop.
-- After the code, `hxnme.toml` or the program file changes, the command builds the app
-  again, installs it and restarts it.
-- If the app ended, the next asset change starts the installed app again and sends it
+- After the code changes, the app gets the new bytecode, writes it over its program
+  file and loads it at the start of a frame. The app keeps its state, as on the desktop.
+- If Ash cannot reload a change, the command restarts the app, which runs the new code.
+  A restarted app runs the code it got last, so it needs no new install.
+- After an asset changes, the app loads it in place, as on the desktop.
+- After `hxnme.toml`, the program file or an asset that the code embeds changes, the
+  command builds the app again, installs it and restarts it.
+- If the app ended, the next change starts the app again and sends it the new code and
   each asset that changed after the install.
 
 If the app does not compile, the command prints the errors, and the app on the device

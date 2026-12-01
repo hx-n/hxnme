@@ -35,10 +35,27 @@ class Session {
 		if (current == null && updates.length > 0)
 			begin(updates.shift());
 		if (current != null && ready) {
-			var code = current.code;
+			var update = current;
 			current = null;
-			if (code)
+			if (update.program != null && !replace(update.program))
+				return;
+			if (update.code)
 				hl.Api.checkReload();
+		}
+	}
+
+	// Writes `program` over the program file in one step, so that Ash never reads a part
+	// of it. A restarted app then runs it too. Returns whether it is in place.
+	static function replace(program:Bytes):Bool {
+		var path = Sys.programPath();
+		var next = path + ".next";
+		try {
+			sys.io.File.saveBytes(next, program);
+			sys.FileSystem.rename(next, path);
+			return true;
+		} catch (error:haxe.Exception) {
+			say('the app cannot write its new code to $path: ${error.message}');
+			return false;
 		}
 	}
 

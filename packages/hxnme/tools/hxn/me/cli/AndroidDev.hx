@@ -14,11 +14,17 @@ import sys.thread.Thread;
 
 /**
 	`AndroidDev` runs an app on the connected Android device or emulator, and gives it
-	each change. A warm Haxe compile, as `Dev` makes, checks each change first. When only
-	assets changed, the running app gets them through `hxn.me.dev.Session`, whose socket
-	reaches this command through `adb reverse`. Other changes build the app with
-	`hxn build`, install it again and restart it, because the app is native code that
-	Ash built ahead of time.
+	each change. A warm Haxe compile, as `Dev` makes, checks each change first. The running
+	app gets changes through `hxn.me.dev.Session`, whose socket reaches this command
+	through `adb reverse`.
+
+	When Ash takes `--dev`, the app holds the Ash VM, as `ash --hot-reload` does on the
+	desktop. The app then gets new bytecode with its changed assets, writes it over its
+	program file and loads it. A change that Ash refuses restarts the app, which then runs
+	the bytecode it got last. With another Ash, the app is native code built ahead of time,
+	and a code change builds the app with `hxn build`, installs it again and restarts it.
+	A change to `hxnme.toml`, the program file or an asset that the code embeds always
+	builds and installs the app again.
 **/
 class AndroidDev {
 	// The number of looks at the files between two checks that the app still runs.
@@ -28,8 +34,12 @@ class AndroidDev {
 	final adb:String;
 	var triple = "";
 	var activity = "";
-	// The bytecode of the warm compile that the installed app was built from.
+	// Whether the app holds the Ash VM, so that it loads new bytecode in place.
+	var reloads = false;
+	// The bytecode of the warm compile that the app runs, or null if that is not known.
 	var installed:Null<Bytes>;
+	// Gets the reason each time that Ash in the app refuses a reload.
+	final refusals = new Deque<String>();
 	// The assets that changed after the install, which the installed APK has from before.
 	final since:Array<String> = [];
 	var running = false;
@@ -82,6 +92,9 @@ class AndroidDev {
 			case "x86_64": "x86_64-linux-android";
 			case _: throw new Failure('hxn me dev android does not build for the device ABI $abi.');
 		}
+		reloads = takesDev();
+		if (!reloads)
+			Dev.say("this Ash takes no --dev, so each code change builds, installs and starts the app again.");
 		watch.listener.bind(new Host("127.0.0.1"), 0);
 		watch.listener.listen(1);
 		var port = watch.listener.host().port;
@@ -98,8 +111,11 @@ class AndroidDev {
 		while (true) {
 			Sys.sleep(Dev.INTERVAL);
 			watch.exchange();
-			if (watch.asked != null)
-				deploy(watch.asked);
+			var refused = refusals.pop(false);
+			if (refused != null)
+				restart('Ash cannot reload this change ($refused)');
+			else if (watch.asked != null)
+				reloads ? restart(watch.asked) : deploy(watch.asked);
 			if (running && ++looks % ALIVE == 0 && !alive()) {
 				running = false;
 				Dev.say("the app ended. It starts again after the next change.");
@@ -145,14 +161,22 @@ class AndroidDev {
 		var code = File.getBytes(Path.join([watch.built, "main.hl"]));
 		if (changedFiles.length > 0)
 			deploy('${watch.relative(changedFiles)} changed');
-		else if (installed == null || code.compare(installed) != 0)
+		else if (reloads && activity != "" && watch.embedded(changedAssets).length == 0) {
+			note(changedAssets);
+			if (running)
+				update(changedAssets);
+			else {
+				// The app runs the code it got last, so it gets the new code and every asset that changed after the install.
+				Dev.say("the app starts again with the changes.");
+				if (start())
+					update(since);
+			}
+		} else if (installed == null || code.compare(installed) != 0)
 			deploy("the code changed");
 		else if (watch.embedded(changedAssets).length > 0)
 			deploy('${watch.embedded(changedAssets).join(", ")} changed');
 		else {
-			for (path in changedAssets)
-				if (!since.contains(path))
-					since.push(path);
+			note(changedAssets);
 			if (running)
 				send(changedAssets);
 			else {
@@ -168,6 +192,39 @@ class AndroidDev {
 		watch.arguments = Tool.arguments(watch.directory, watch.hxml, watch.built, false, triple);
 		// `hxn.Bind.lib` selects each library's native file for the triple, as in `hxn build`.
 		watch.arguments.haxe.push(["-D", 'hxn_triple=$triple']);
+	}
+
+	// Adds `assets` to the assets that changed after the install.
+	function note(assets:Array<String>) {
+		for (path in assets)
+			if (!since.contains(path))
+				since.push(path);
+	}
+
+	// Gives the app the bytecode of the warm compile if it differs from the code that the
+	// app runs, and the files of `assets`. The app gets them when it is connected.
+	function update(assets:Array<String>) {
+		var code = File.getBytes(Path.join([watch.built, "main.hl"]));
+		var program = installed == null || code.compare(installed) != 0 ? code : null;
+		var files = new Map<String, Bytes>();
+		for (path in assets) {
+			var file = Path.join([watch.built, "assets", path]);
+			if (FileSystem.exists(file))
+				files.set(path, File.getBytes(file));
+		}
+		if (program == null && !files.keys().hasNext())
+			return;
+		if (program != null)
+			installed = program;
+		watch.updates.push(new Update(false, files, program));
+		watch.exchange();
+	}
+
+	// Starts the app again, and gives it every asset that changed after the install.
+	function restart(why:String) {
+		Dev.say('$why, so the app restarts.');
+		if (start())
+			send(since);
 	}
 
 	// Gives the app the files of `assets` that the warm compile wrote. The app gets them when it is connected.
@@ -202,9 +259,17 @@ class AndroidDev {
 			return;
 		}
 		activity = built.activity;
-		installed = code;
 		since.resize(0);
-		start();
+		if (!reloads) {
+			installed = code;
+			start();
+			return;
+		}
+		// An app that holds the Ash VM keeps the bytecode it got last while its APK carries
+		// the same program as before, so it gets the code of this compile in any case.
+		installed = null;
+		if (start())
+			update([]);
 	}
 
 	// Stops the app if it runs, and starts the installed app. Returns whether it started.
@@ -218,6 +283,7 @@ class AndroidDev {
 		call(["logcat", "-c"]);
 		if (log == null)
 			follow();
+		while (refusals.pop(false) != null) {}
 		var start = call(["shell", "am", "start", "-n", activity]);
 		running = start.status == 0;
 		if (!running) {
@@ -230,7 +296,8 @@ class AndroidDev {
 	// Runs `hxn build` for the device, and returns the APK and the activity that it printed.
 	function build():Null<{apk:String, activity:String}> {
 		var process = new Process("hxn", [
-			"build", "hl", Path.withoutDirectory(watch.hxml), "--target", triple, "--ash", watch.ash.join(" ")
+			"build", "hl", Path.withoutDirectory(watch.hxml), "--target", triple, "--ash",
+			watch.ash.join(" ") + (reloads && !watch.ash.contains("--dev") ? " --dev" : "")
 		]);
 		var errors = new Deque<String>();
 		Thread.create(() -> errors.add(process.stderr.readAll().toString()));
@@ -247,6 +314,20 @@ class AndroidDev {
 		return {apk: install.matched(1), activity: start.matched(1)};
 	}
 
+	// Returns whether the Ash command builds an app that holds the Ash VM.
+	function takesDev():Bool {
+		try {
+			var process = new Process(watch.ash[0], ["--help"]);
+			var errors = new Deque<String>();
+			Thread.create(() -> errors.add(process.stderr.readAll().toString()));
+			var output = process.stdout.readAll().toString() + errors.pop(true);
+			process.exitCode();
+			process.close();
+			return ~/^\s*--dev\b/m.match(output);
+		} catch (_:haxe.Exception)
+			return false;
+	}
+
 	// Prints the app's output from the device log, where android-activity writes it.
 	function follow() {
 		var process = new Process(adb, ["logcat", "-v", "raw", "-s", "RustStdoutStderr:V"]);
@@ -259,6 +340,8 @@ class AndroidDev {
 						continue;
 					Sys.stdout().writeString(line + "\n");
 					Sys.stdout().flush();
+					if (Dev.REFUSAL.match(line))
+						refusals.add(Dev.REFUSAL.matched(1));
 				}
 			catch (_:Eof) {}
 		});
