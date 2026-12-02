@@ -10,8 +10,8 @@
   "releasenote": "Rigid-body physics with one API for 2D and 3D.",
   "classPath": "src",
   "dependencies": {
-    "hxnme": "0.0.1",
-    "ash-simd": "0.1.1"
+    "hxnme": "",
+    "ash-simd": ""
   },
   "tags": [
     "hashlink",

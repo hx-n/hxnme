@@ -10,8 +10,8 @@
   "releasenote": "Opens the app's window and paces its frames.",
   "classPath": "src",
   "dependencies": {
-    "hxnme": "0.0.1",
-    "hxn-window": "0.2.4"
+    "hxnme": "",
+    "hxn-window": ""
   },
   "tags": [
     "hashlink",

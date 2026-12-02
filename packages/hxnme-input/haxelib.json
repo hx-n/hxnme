@@ -10,9 +10,9 @@
   "releasenote": "Typed actions over keyboard, mouse, touch and gamepad, and the pointer.",
   "classPath": "src",
   "dependencies": {
-    "hxnme": "0.0.1",
-    "hxnme-window": "0.0.1",
-    "hxn-window": "0.2.4"
+    "hxnme": "",
+    "hxnme-window": "",
+    "hxn-window": ""
   },
   "tags": [
     "hashlink",

@@ -10,9 +10,9 @@
   "releasenote": "Opens the GPU on the app's window, and draws a frame graph of passes into each frame.",
   "classPath": "src",
   "dependencies": {
-    "hxnme": "0.0.1",
-    "hxnme-window": "0.0.1",
-    "hxn-gpu": "0.2.5"
+    "hxnme": "",
+    "hxnme-window": "",
+    "hxn-gpu": ""
   },
   "tags": [
     "hashlink",
