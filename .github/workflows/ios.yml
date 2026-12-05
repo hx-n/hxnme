@@ -3,7 +3,7 @@ name: iOS
 # The kernel and physics checks in an iPhone simulator, each built with Ash for
 # aarch64-apple-ios-sim and compared with the same program built for the desktop. Then
 # the window, input, GPU and 2D checks and a game made with `hxn me new`, each built as
-# an app that runs the window host inside UIKit.
+# an app that runs the window host inside UIKit, and `hxn me dev ios` on a small app.
 on:
   push:
     branches: [main]
@@ -165,3 +165,8 @@ jobs:
         with:
           directory: ${{ env.GAME }}
           expect: the game ran its frames
+      # Changes the files of a small app while `hxn me dev ios` runs it in the simulator.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme/tests/dev ios
+        working-directory: packages/hxnme/tests/dev
+        run: timeout 1200 hxn run hl app.hxml --vm "$ASH" -- ios

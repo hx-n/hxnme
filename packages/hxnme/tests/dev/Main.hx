@@ -9,11 +9,18 @@ import sys.thread.Thread;
 /**
 	Runs `hxn me dev` on an app without a window, changes the app's files, and checks what
 	the running app and the command do. It runs on Ash, and `ASH` gives the Ash command,
-	which is `ash` by default.
+	which is `ash` by default. With the argument `ios` or `android`, it runs
+	`hxn me dev ios` in the booted iOS simulator, or `hxn me dev android` on the device that
+	adb reaches, on the same app with the window plugin.
 **/
 class Main {
-	// The number of seconds to wait for something to appear in the output.
-	static inline final LIMIT = 90;
+	// The bundle identifier, or package name, of the app on a mobile device.
+	static inline final BUNDLE = "dev.hxnme.check";
+	// The number of seconds to wait for something to appear in the output. An install on
+	// a mobile device takes longer than a restart on the desktop.
+	static var limit = 90;
+	// "ios" or "android" when the app runs on a mobile device.
+	static var mobile:Null<String> = null;
 	#if !macro
 	static final root = Path.normalize(Path.join([here(), "..", ".."]));
 	static final app = Path.join([here(), "bin", "dev"]);
@@ -30,10 +37,14 @@ class Main {
 			Sys.exit(Sys.command("node", [Path.join([here(), "web.mjs"]), root, ash == null ? "ash" : ash]));
 			return;
 		}
+		if (Sys.args()[0] == "ios" || Sys.args()[0] == "android") {
+			mobile = Sys.args()[0];
+			limit = 300;
+		}
 		remove(app);
 		FileSystem.createDirectory(app);
 		write("app.hxml", "-lib hxnme\n-main App\n");
-		write("hxnme.toml", "[app]\nrate = 60\n");
+		write("hxnme.toml", toml(""));
 		write("App.hx", "class App {\n\tstatic function main()\n\t\thxn.me.App.run(Probe, Show);\n}\n");
 		write("Probe.hx", probe('"one"'));
 		write("Files.hx", FILES);
@@ -60,7 +71,7 @@ class Main {
 			library: "hxnme",
 			root: root,
 			cwd: app,
-			arguments: ["dev", "--ash", ash == null ? "ash" : ash]
+			arguments: (mobile != null ? ["dev", mobile] : ["dev"]).concat(["--ash", ash == null ? "ash" : ash])
 		}));
 		command.stdin.close();
 		Thread.create(() -> read(command.stdout));
@@ -85,13 +96,13 @@ class Main {
 		write("Probe.hx", probe('"four"', "\tstatic function more():Int\n\t\treturn 14;\n\n"));
 		expect("the app reloads after the error is fixed", until("probe four ") != null);
 
-		write("hxnme.toml", "[app]\nrate = 60\nstep = 30\n");
+		write("hxnme.toml", toml("step = 30\n"));
 		expect("the app restarts after hxnme.toml changes", until("[dev] hxnme.toml changed") != null);
 		expect("the app gets the new value", until("probe four 30 ") != null);
 
-		write("hxnme.toml", "[app]\nrate = 60\nstep = \"often\"\n");
+		write("hxnme.toml", toml("step = \"often\"\n"));
 		expect("the command prints the error in hxnme.toml", until("`app.step` must be a number") != null);
-		write("hxnme.toml", "[app]\nrate = 60\nstep = 60\n");
+		write("hxnme.toml", toml("step = 60\n"));
 		expect("the app restarts after the error is fixed", until("probe four 60 ") != null);
 
 		write("More.hx", more("one"));
@@ -121,21 +132,67 @@ class Main {
 		expect("the app restarts for a type that cannot take a change", until("[dev] closed.txt changed, so the app restarts") != null);
 		expect("the app shows the files after the restart", until("second text3 0 level2 box2 pair1+box2 closed2 built1 ") != null);
 		write("assets/built.json", '{"name": "built2"}');
-		expect("the app restarts for data in its code", until("[dev] built.json changed, so the app restarts") != null && until(" built2 ") != null);
+		// On a mobile device the app builds and installs again, because the data is in the installed code.
+		expect("the app restarts for data in its code", until("[dev] built.json changed, so the app") != null && until(" built2 ") != null);
 		write("assets/notes.txt", "notes");
 		write("assets/text.txt", "text4");
 		expect("a file that the app does not declare changes nothing", until(" text4 1 ") != null);
 
-		write("crash", "");
-		expect("the command reports a crash", until("[dev] the app exited with status") != null);
-		FileSystem.deleteFile(Path.join([app, "crash"]));
+		if (mobile != null) {
+			// The app on the device cannot see this check's files, so it ends from outside.
+			terminate();
+			expect("the command reports that the app ended", until("[dev] the app ended") != null);
+		} else {
+			write("crash", "");
+			expect("the command reports a crash", until("[dev] the app exited with status") != null);
+			FileSystem.deleteFile(Path.join([app, "crash"]));
+		}
 		write("Probe.hx", probe('"five"'));
 		expect("the app starts again after the next change", until("probe five ") != null);
 
-		write("stop", "");
-		expect("the command ends with the app", command.exitCode() == 0);
+		if (mobile != null) {
+			terminate();
+			expect("the command reports that the app ended", until("[dev] the app ended") != null);
+			stop();
+			command.exitCode();
+		} else {
+			write("stop", "");
+			expect("the command ends with the app", command.exitCode() == 0);
+		}
 		command.close();
 		Sys.println("Dev checks passed");
+	}
+
+	// Returns the project file, with `app` after the frame rate. On a mobile device the app
+	// uses the window plugin, whose host starts it.
+	static function toml(app:String):String {
+		var head = mobile != null ? 'plugins = ["hxnme-window"]\n\n[app]\nid = "$BUNDLE"\n' : "[app]\n";
+		return head + "rate = 60\n" + app;
+	}
+
+	// Ends the app on the mobile device.
+	static function terminate() {
+		lock.acquire();
+		seen = lines.length;
+		lock.release();
+		if (mobile == "ios")
+			Sys.command("xcrun", ["simctl", "terminate", "booted", BUNDLE]);
+		else
+			Sys.command(adb(), ["shell", "am", "force-stop", BUNDLE]);
+	}
+
+	// Interrupts the mobile command, which runs until it is stopped, as Ctrl-C does in a
+	// terminal. On Android it also ends the command's adb logcat, which Ctrl-C reaches too.
+	static function stop() {
+		Sys.command("pkill", ["-INT", "-f", Path.join([app, "bin", "app", 'dev-$mobile', "dev.hl"])]);
+		if (mobile == "android")
+			Sys.command("pkill", ["-f", "logcat -v raw -s RustStdoutStderr:V"]);
+	}
+
+	static function adb():String {
+		var home = Sys.getEnv("ANDROID_HOME");
+		var sdk = home == null ? null : Path.join([home, "platform-tools", "adb"]);
+		return sdk != null && FileSystem.exists(sdk) ? sdk : "adb";
 	}
 
 	// Returns the source of a system that prints `label` and a count ten times a second.
@@ -273,9 +330,9 @@ class Show {
 	}
 
 	// Returns the first line after the last file change that contains `text`, or null after
-	// `LIMIT` seconds. The next call starts at the line after it.
+	// `limit` seconds. The next call starts at the line after it.
 	static function until(text:String):Null<String> {
-		var end = Sys.time() + LIMIT;
+		var end = Sys.time() + limit;
 		while (Sys.time() < end) {
 			lock.acquire();
 			while (seen < lines.length) {
@@ -326,6 +383,10 @@ class Show {
 		lock.acquire();
 		Sys.stderr().writeString(lines.join("\n") + "\n");
 		lock.release();
+		if (mobile != null) {
+			terminate();
+			stop();
+		}
 		Sys.sleep(3);
 		command.kill();
 		Sys.exit(1);
