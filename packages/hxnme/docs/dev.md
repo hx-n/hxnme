@@ -128,3 +128,41 @@ to the running app through `adb reverse`:
 If the app does not compile, the command prints the errors, and the app on the device
 stays as it is. Press Ctrl-C in the terminal to stop the command. The app keeps running
 on the device.
+
+## iOS development
+
+`hxn me dev ios` runs the app in the booted iOS simulator:
+
+```
+xcrun simctl boot "iPhone 15 Pro"
+hxn me dev ios
+```
+
+To use another program file, pass its name:
+
+```
+hxn me dev ios tools.hxml --ash ~/ash/ash
+```
+
+The command builds the app with `hxn build` for the simulator, installs it and starts
+it. The app holds the Ash VM, as `ash --hot-reload` does on the desktop, so it can load
+new code while it runs. The app's output goes to the terminal. The app must use the
+window plugin, whose host starts the app in UIKit. The command runs on macOS with Xcode,
+and needs Ash 0.1.27 or later.
+
+The command watches the same sources, assets, project file and program file as the
+desktop command, and compiles each change on one Haxe compiler first. The app connects
+to the command on the loopback address, which the simulator shares with the Mac:
+
+- After the code changes, the app gets the new bytecode, writes it over its program
+  file and loads it at the start of a frame. The app keeps its state, as on the desktop.
+- If Ash cannot reload a change, the command restarts the app, which runs the new code.
+  A restarted app runs the code it got last, so it needs no new install.
+- After an asset changes, the app loads it in place, as on the desktop.
+- After `hxnme.toml`, the program file or an asset that the code embeds changes, the
+  command builds the app again, installs it and restarts it.
+- If the app ended, the next change starts the app again and sends it the new code and
+  each asset that changed after the install.
+
+If the app does not compile, the command prints the errors, and the app in the
+simulator stays as it is. Press Ctrl-C in the terminal to stop the command and the app.

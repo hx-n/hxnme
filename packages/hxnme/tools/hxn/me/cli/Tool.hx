@@ -83,14 +83,15 @@ class Tool {
 		var command = request.context.command;
 		if (command == "run" || command == "check")
 			args.push(["-D", "hxnme_reload"]);
-		// `hxn me dev android` gives the address of its socket. An Android app gets no
-		// environment from the command, so the address is compiled in, and the app needs
-		// the permission to open a socket.
+		// `hxn me dev android` and `hxn me dev ios` give the address of their socket. An app
+		// on Android or iOS gets no environment from the command, so the address is compiled
+		// in. An Android app needs the permission to open a socket.
 		var dev = Sys.getEnv("HXNME_DEV");
-		if (dev != null && triple.indexOf("android") >= 0) {
+		if (dev != null && (triple.indexOf("android") >= 0 || triple.indexOf("apple-ios") >= 0)) {
 			args.push(["-D", "hxnme_dev"]);
 			args.push(["-D", 'hxnme_dev_address=$dev']);
-			args.push(["-D", "hxn_android_permissions=INTERNET"]);
+			if (triple.indexOf("android") >= 0)
+				args.push(["-D", "hxn_android_permissions=INTERNET"]);
 		}
 		if (!FileSystem.exists(file))
 			return args;
@@ -129,6 +130,7 @@ class Tool {
 	@:allow(hxn.me.cli.Dev)
 	@:allow(hxn.me.cli.WebDev)
 	@:allow(hxn.me.cli.AndroidDev)
+	@:allow(hxn.me.cli.IosDev)
 	static function arguments(directory:String, hxml:String, output:String, wasm = false, ?cross:String):{haxe:Array<Array<String>>, ash:Array<Array<String>>} {
 		request = {
 			version: 1,

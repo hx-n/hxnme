@@ -31,6 +31,13 @@ app through `adb reverse`, and a change that Ash refuses restarts it without a n
 install. `hxnme.toml` and program file changes build, install and restart the app.
 The app needs the window plugin, `ANDROID_HOME` and Ash 0.1.25 or later.
 
+`hxn me dev ios [<file.hxml>]` builds the app for the booted iOS simulator,
+installs it and prints its output. The app holds the Ash VM: changed code and
+assets load in the running app, and a change that Ash refuses restarts it
+without a new install. `hxnme.toml` and program file changes build, install
+and restart the app. The app needs the window plugin, and the command needs
+macOS with Xcode and Ash 0.1.27 or later.
+
 ## Setup
 
 Each app is an hxn program file that selects the kernel, with `hxnme.toml`

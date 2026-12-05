@@ -12,10 +12,10 @@ import hxn.cli.Context;
 	as it is.
 **/
 class DevCommand implements hxn.cli.Command {
-	/** The program file, web to run in a browser, or android to run on Android. **/
-	@:arg @:value("web|android|file.hxml") var file = "app.hxml";
+	/** The program file, web to run in a browser, android to run on Android, or ios to run in the iOS simulator. **/
+	@:arg @:value("web|android|ios|file.hxml") var file = "app.hxml";
 
-	/** The program file after web or android. **/
+	/** The program file after web, android or ios. **/
 	@:arg @:value("file.hxml") var webFile:Null<String>;
 
 	/** The Ash command, with its options. **/
@@ -32,8 +32,13 @@ class DevCommand implements hxn.cli.Command {
 				throw new hxn.cli.Failure("--port applies only to hxn me dev web.");
 			return AndroidDev.launch(webFile == null ? "app.hxml" : webFile, ash, context.cwd, context.root);
 		}
+		if (file == "ios") {
+			if (port != 8080)
+				throw new hxn.cli.Failure("--port applies only to hxn me dev web.");
+			return IosDev.launch(webFile == null ? "app.hxml" : webFile, ash, context.cwd, context.root);
+		}
 		if (webFile != null)
-			throw new hxn.cli.Failure("A second program file is supported only after web or android.");
+			throw new hxn.cli.Failure("A second program file is supported only after web, android or ios.");
 		if (port != 8080)
 			throw new hxn.cli.Failure("--port applies only to hxn me dev web.");
 		return Dev.launch(file, ash, context.cwd, context.root);

@@ -34,6 +34,7 @@ import sys.thread.Thread;
 **/
 @:allow(hxn.me.cli.WebDev)
 @:allow(hxn.me.cli.AndroidDev)
+@:allow(hxn.me.cli.IosDev)
 class Dev {
 	// The number of seconds between two looks at the files, and the time that the files
 	// must stay as they are before a compile, because editors can save in several writes.
