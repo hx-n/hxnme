@@ -76,6 +76,7 @@ class AndroidDev {
 
 	function new(file:String, ash:String) {
 		watch = new Dev(file, ash, "dev-android");
+		watch.opening = () -> assetFiles(since);
 		var home = Sys.getEnv("ANDROID_HOME");
 		var sdk = home == null ? null : Path.join([home, "platform-tools", Sys.systemName() == "Windows" ? "adb.exe" : "adb"]);
 		adb = sdk != null && FileSystem.exists(sdk) ? sdk : "adb";
@@ -166,24 +167,23 @@ class AndroidDev {
 			if (running)
 				update(changedAssets);
 			else {
-				// The app runs the code it got last, so it gets the new code and every asset that changed after the install.
+				// The app runs the code it got last, so it gets the new code. It starts with every asset that changed after the install.
 				Dev.say("the app starts again with the changes.");
 				if (start())
-					update(since);
+					update([]);
 			}
-		} else if (installed == null || code.compare(installed) != 0)
-			deploy("the code changed");
-		else if (watch.embedded(changedAssets).length > 0)
+		} else if (watch.embedded(changedAssets).length > 0)
 			deploy('${watch.embedded(changedAssets).join(", ")} changed');
+		else if (installed == null || code.compare(installed) != 0)
+			deploy("the code changed");
 		else {
 			note(changedAssets);
 			if (running)
 				send(changedAssets);
 			else {
-				// The installed app has the code, so it starts again and gets every asset that changed after the install.
+				// The installed app has the code. It starts with every asset that changed after the install.
 				Dev.say("the app starts again with the changed assets.");
-				if (start())
-					send(since);
+				start();
 			}
 		}
 	}
@@ -206,12 +206,7 @@ class AndroidDev {
 	function update(assets:Array<String>) {
 		var code = File.getBytes(Path.join([watch.built, "main.hl"]));
 		var program = installed == null || code.compare(installed) != 0 ? code : null;
-		var files = new Map<String, Bytes>();
-		for (path in assets) {
-			var file = Path.join([watch.built, "assets", path]);
-			if (FileSystem.exists(file))
-				files.set(path, File.getBytes(file));
-		}
+		var files = assetFiles(assets);
 		if (program == null && !files.keys().hasNext())
 			return;
 		if (program != null)
@@ -220,21 +215,26 @@ class AndroidDev {
 		watch.exchange();
 	}
 
-	// Starts the app again, and gives it every asset that changed after the install.
+	// Starts the app again. It starts with every asset that changed after the install.
 	function restart(why:String) {
 		Dev.say('$why, so the app restarts.');
-		if (start())
-			send(since);
+		start();
 	}
 
-	// Gives the app the files of `assets` that the warm compile wrote. The app gets them when it is connected.
-	function send(assets:Array<String>) {
+	// Returns the files of `assets` that the warm compile wrote, by their path in the assets.
+	function assetFiles(assets:Array<String>):Map<String, Bytes> {
 		var files = new Map<String, Bytes>();
 		for (path in assets) {
 			var file = Path.join([watch.built, "assets", path]);
 			if (FileSystem.exists(file))
 				files.set(path, File.getBytes(file));
 		}
+		return files;
+	}
+
+	// Gives the app the files of `assets` that the warm compile wrote. The app gets them when it is connected.
+	function send(assets:Array<String>) {
+		var files = assetFiles(assets);
 		if (!files.keys().hasNext())
 			return;
 		watch.updates.push(new Update(false, files));

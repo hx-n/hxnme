@@ -63,6 +63,10 @@ class Dev {
 	var asked:Null<String>;
 	// Holds the updates that the program gets when it connects.
 	final updates:Array<Update> = [];
+	// Gives the assets that the program starts with, which changed after an install. The
+	// program waits for them before it loads an asset. A desktop program reads its files
+	// from its directory, so it gets none.
+	var opening:() -> Map<String, Bytes> = () -> new Map();
 	// The files that changed after the last compile.
 	final uncompiled:Array<String> = [];
 
@@ -230,6 +234,7 @@ class Dev {
 				var socket = listener.accept();
 				socket.setTimeout(LIMIT);
 				channel = new Channel(socket);
+				channel.send(new Update(false, opening(), null, true).write());
 			}
 			if (channel == null)
 				return;

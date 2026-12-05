@@ -20,16 +20,24 @@ class Update {
 	**/
 	public final program:Null<Bytes>;
 
-	public function new(code:Bool, files:Map<String, Bytes>, ?program:Bytes) {
+	/**
+		`start` is true for the update that the command sends first on each connection.
+		Its files are the assets that changed after the install, and the app reads them in
+		place of the installed files from its first frame.
+	**/
+	public final start:Bool;
+
+	public function new(code:Bool, files:Map<String, Bytes>, ?program:Bytes, start = false) {
 		this.code = code || program != null;
 		this.files = files;
 		this.program = program;
+		this.start = start;
 	}
 
 	/** Returns the update as bytes, for `read`. **/
 	public function write():Bytes {
 		var out = new BytesOutput();
-		out.writeByte((code ? 1 : 0) | (program != null ? 2 : 0));
+		out.writeByte((code ? 1 : 0) | (program != null ? 2 : 0) | (start ? 4 : 0));
 		if (program != null) {
 			out.writeInt32(program.length);
 			out.write(program);
@@ -54,6 +62,6 @@ class Update {
 			var path = input.readString(input.readInt32());
 			files.set(path, input.read(input.readInt32()));
 		}
-		return new Update(flags & 1 != 0, files, program);
+		return new Update(flags & 1 != 0, files, program, flags & 4 != 0);
 	}
 }

@@ -51,6 +51,8 @@ class Assets {
 	public function new() {
 		#if hxnme_dev
 		current = this;
+		for (path => bytes in hxn.me.dev.Session.opening)
+			changed.set(path, bytes);
 		#end
 	}
 
@@ -165,6 +167,21 @@ class Assets {
 		}
 		// The loaders keep the bytes of files that did change, and the catalogs the digests.
 		loaders.clear();
+		return reloadAll(stale);
+	}
+
+	/**
+		Reads `files` in place of the installed files from now on. They changed after the
+		install, so none of them asks for a restart. Assets that loaded already load again.
+	**/
+	@:allow(hxn.me) function start(files:Map<String, Bytes>):Future<Bool> {
+		var stale:Array<AssetEntry> = [];
+		for (path => bytes in files) {
+			changed.set(path, bytes);
+			stale = stale.concat([for (entry in entries) if (entry.path == path) entry]);
+		}
+		if (files.keys().hasNext())
+			loaders.clear();
 		return reloadAll(stale);
 	}
 

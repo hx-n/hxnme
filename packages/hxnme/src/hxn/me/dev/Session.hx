@@ -18,12 +18,18 @@ class Session {
 	static final updates:Array<Update> = [];
 	static var current:Null<Update>;
 	static var ready = false;
+	// The number of seconds that the app waits for the first update after it connects.
+	static inline final WAIT = 10.0;
+
+	/** Holds the files of the first update if it arrived before `Assets` was made. **/
+	@:allow(hxn.me) static final opening = new Map<String, Bytes>();
 
 	/** Takes the updates that arrived. The app loop calls it at the start of each frame. **/
 	public static function frame():Void {
 		if (!started) {
 			started = true;
 			connect();
+			open();
 		}
 		if (channel == null)
 			return;
@@ -69,6 +75,36 @@ class Session {
 			ready = true;
 		} else
 			assets.update(update.files).then(_ -> ready = true);
+	}
+
+	// Waits for the update that the command sends first, and puts its files in place
+	// before the app loads an asset. A restarted app then starts with the files that
+	// changed, and none of them counts as a change.
+	static function open() {
+		var end = haxe.Timer.stamp() + WAIT;
+		while (channel != null && haxe.Timer.stamp() < end) {
+			var messages = try channel.receive() catch (_:haxe.Exception) {
+				channel = null;
+				return;
+			}
+			if (messages.length == 0) {
+				Sys.sleep(0.01);
+				continue;
+			}
+			for (message in messages)
+				updates.push(Update.read(message));
+			var first = updates[0];
+			if (!first.start)
+				return;
+			updates.shift();
+			var assets = Assets.current;
+			if (assets != null)
+				assets.start(first.files);
+			else
+				for (path => bytes in first.files)
+					opening.set(path, bytes);
+			return;
+		}
 	}
 
 	static function connect() {
