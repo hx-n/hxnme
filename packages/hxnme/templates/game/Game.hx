@@ -7,6 +7,7 @@ import hxn.me.Time;
 import hxn.me.gpu.Camera;
 import hxn.me.gpu.Cameras;
 import hxn.me.input.Input;
+import hxn.me.input.Pointer;
 import hxn.me.render2d.Draw;
 import hxn.me.render2d.Shadow;
 import hxn.me.render2d.Text;
@@ -15,8 +16,10 @@ import hxn.text.Font;
 
 /**
 	`Game` holds the systems of a small game. The player moves with WASD, the
-	arrow keys or the left stick of a gamepad, and collects the gems. R or the
-	Start button of the gamepad starts the game again. The floor fills the
+	arrow keys or the left stick of a gamepad, and collects the gems. On a
+	touch screen, or with the mouse button held, the player moves toward the
+	finger or the cursor. R, the Start button of the gamepad, or a tap on the
+	score starts the game again. The floor fills the
 	window, or the screen of a mobile device, with one unit for each logical
 	pixel and y up. The player, the gems and the score stay in the display's
 	safe area, clear of a notch and the home indicator. A screen camera draws
@@ -29,6 +32,9 @@ class Game {
 	static inline final REACH = 26.0;
 	// The score is on this layer, which the screen camera draws over the world.
 	static inline final HUD = 2;
+	// The score panel's size, in logical pixels.
+	static inline final PANEL_WIDTH = 180.0;
+	static inline final PANEL_HEIGHT = 48.0;
 	// These shadows draw flattened silhouettes on the ground under the player and the gems.
 	static final ground = new Shadow(0, -14, 4, 0x000000, 0.45, 0.4);
 	static final gemGround = new Shadow(0, -10, 3, 0x000000, 0.35, 0.4);
@@ -46,6 +52,8 @@ class Game {
 	static var x = 0.0;
 	static var y = 0.0;
 	static var score = 0;
+	// True while the pointer is down, if it went down outside the score panel.
+	static var steering = false;
 	// Holds the centers of the gems, as pairs of x and y.
 	static final gems:Array<Float> = [];
 
@@ -71,12 +79,32 @@ class Game {
 	}
 
 	@:system(Update)
-	static function play(input:Res<Input<Action>>, time:Res<Time>, typesetter:ResMut<Typesetter>) {
+	static function play(input:Res<Input<Action>>, pointer:Res<Pointer>, display:Res<Display>, time:Res<Time>, typesetter:ResMut<Typesetter>) {
 		if (font != null && label == null)
 			label = (typesetter : Typesetter).text(font.value, 'Score $score', {size: 24});
+		// The pointer is in physical pixels from the top left corner. Divided by the scale, it is in the screen camera's logical pixels.
+		var px = pointer.x / display.scale, py = pointer.y / display.scale;
+		if (pointer.pressed) {
+			var hudX = panelX(display), hudY = panelY(display);
+			steering = !(px >= hudX && px <= hudX + PANEL_WIDTH && py >= hudY && py <= hudY + PANEL_HEIGHT);
+			if (!steering)
+				setScore(0);
+		}
+		if (!pointer.down)
+			steering = false;
 		if (input.pressed(Restart))
 			setScore(0);
 		var dx = clamp(input.value(MoveX)), dy = -clamp(input.value(MoveY));
+		if (dx == 0 && dy == 0 && steering) {
+			// Moves at full speed toward the point under the pointer, and stops on it.
+			var ex = px - x, ey = height - py - y;
+			var distance = Math.sqrt(ex * ex + ey * ey);
+			if (distance > 0.5) {
+				var f = Math.min(1, distance / (SPEED * time.delta)) / distance;
+				dx = ex * f;
+				dy = ey * f;
+			}
+		}
 		var length = Math.sqrt(dx * dx + dy * dy);
 		if (length > 1) {
 			dx /= length;
@@ -124,12 +152,18 @@ class Game {
 			d.region(atlas.gem, gems[i * 2], gems[i * 2 + 1], gemGround);
 		d.region(atlas.player, x, y, ground);
 		d.layer = HUD;
-		// The screen camera has y down, from the top left corner of the display.
-		var hudX = display.safeLeft / display.scale + 16, hudY = display.safeTop / display.scale + 16;
-		d.regionSlice(atlas.panel, hudX, hudY, 180, 48);
+		var hudX = panelX(display), hudY = panelY(display);
+		d.regionSlice(atlas.panel, hudX, hudY, PANEL_WIDTH, PANEL_HEIGHT);
 		if (label != null)
 			d.text(label, hudX + 16, hudY + 10, 0xF1F5F9);
 	}
+
+	// The score panel's top left corner. The screen camera has y down, from the top left corner of the display.
+	static function panelX(display:Display):Float
+		return display.safeLeft / display.scale + 16;
+
+	static function panelY(display:Display):Float
+		return display.safeTop / display.scale + 16;
 
 	static function setScore(value:Int) {
 		score = value;

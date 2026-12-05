@@ -4,7 +4,9 @@
 It lists the window, input, GPU and 2D plugins in its `hxnme.toml`, and
 declares an atlas and a font in `GameAssets`. The player moves with WASD,
 the arrow keys or the left stick of a gamepad and collects gems, and a
-screen camera draws the score:
+screen camera draws the score. On a touch screen, the player moves toward
+the finger, and a tap on the score starts the game again. With a mouse, the
+player moves toward the cursor while the button is down:
 
 ```
 hxn me new my-game
