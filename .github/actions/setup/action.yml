@@ -60,7 +60,7 @@ runs:
         if [ "${{ inputs.gpu }}" = true ]; then
           case "$RUNNER_OS" in
             macOS) drivers="hxn-gpu-metal:0.2.6" ;;
-            Linux) drivers="hxn-gpu-vulkan:0.3.5 hxn-gpu-gles:0.3.4" ;;
+            Linux) drivers="hxn-gpu-vulkan:0.3.6 hxn-gpu-gles:0.3.4" ;;
             Windows) drivers="hxn-gpu-d3d12:0.2.4" ;;
           esac
         fi
@@ -68,7 +68,7 @@ runs:
           drivers="$drivers hxn-gpu-webgpu:0.3.7 hxn-gpu-webgl2:0.3.6"
         fi
         for lib in format:3.8.0 hashlink:1.15.0 ash-simd:0.1.1 hxnsl:0.2.1 hxn-file:0.3.3 hxn-assets:0.3.3 \
-          hxn-text:0.1.1 hxn-window:0.2.5 hxn-gpu:0.2.7 $drivers; do
+          hxn-text:0.1.1 hxn-window:0.2.6 hxn-gpu:0.2.7 $drivers; do
           haxelib install "${lib%%:*}" "${lib##*:}" --always --skip-dependencies
         done
         haxelib dev hxn "$RUNNER_TEMP/hxn"
