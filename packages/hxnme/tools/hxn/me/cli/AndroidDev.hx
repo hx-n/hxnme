@@ -284,7 +284,8 @@ class AndroidDev {
 		if (log == null)
 			follow();
 		while (refusals.pop(false) != null) {}
-		var start = call(["shell", "am", "start", "-n", activity]);
+		// -W returns after the app's process starts, so that `alive` does not run before it.
+		var start = call(["shell", "am", "start", "-W", "-n", activity]);
 		running = start.status == 0;
 		if (!running) {
 			Sys.print(start.output);
