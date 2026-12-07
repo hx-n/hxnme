@@ -109,7 +109,7 @@ The command builds the app with `hxn build` for the device, installs the APK and
 it. The app holds the Ash VM, as `ash --hot-reload` does on the desktop, so it can load
 new code while it runs. The app's output goes to the terminal. The app must use the
 window plugin, whose host starts the app on Android. The command needs the Android SDK
-under `ANDROID_HOME`, the Android NDK that Ash links with, and Ash 0.1.25 or later.
+under `ANDROID_HOME`, the Android NDK that Ash links with, and Ash 0.1.28 or later.
 
 The command watches the same sources, assets, project file and program file as the
 desktop command, and compiles each change on one Haxe compiler first. It sends changes

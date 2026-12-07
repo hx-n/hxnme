@@ -29,7 +29,7 @@ that `adb` reaches (`ANDROID_SERIAL` chooses one), installs it and prints its
 output. The app holds the Ash VM: changed code and assets load in the running
 app through `adb reverse`, and a change that Ash refuses restarts it without a new
 install. `hxnme.toml` and program file changes build, install and restart the app.
-The app needs the window plugin, `ANDROID_HOME` and Ash 0.1.25 or later.
+The app needs the window plugin, `ANDROID_HOME` and Ash 0.1.28 or later.
 
 `hxn me dev ios [<file.hxml>]` builds the app for the booted iOS simulator,
 installs it and prints its output. The app holds the Ash VM: changed code and
