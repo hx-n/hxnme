@@ -1,4 +1,5 @@
 /packages/*/tests/bin/
+/packages/*/tests/*/bin/
 /packages/*/bench/bin/
 /.haxelib/
 __pycache__/
