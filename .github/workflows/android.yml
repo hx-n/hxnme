@@ -4,7 +4,8 @@ name: Android
 # x86_64-linux-android and compared with the same program built for the desktop.
 # GitHub's macOS runners have no nested virtualization, so the emulator is an x86_64
 # image on a Linux runner with KVM. The assets check is left out: hxn-file reads bundled
-# files through an Activity, which a program started from adb shell does not have.
+# files through an Activity, which a program started from adb shell does not have. Then
+# `hxn me dev android` on a small app, built as an APK.
 on:
   push:
     branches: [main]
@@ -113,3 +114,8 @@ jobs:
         with:
           directory: packages/hxnme-physics/tests
           file: world-growth-checks.hxml
+      # Changes the files of a small app while `hxn me dev android` runs it on the emulator.
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme/tests/dev android
+        working-directory: packages/hxnme/tests/dev
+        run: timeout 1800 hxn run hl app.hxml --vm "$ASH" -- android
