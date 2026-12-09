@@ -3,9 +3,11 @@ name: Android
 # The kernel and physics checks on an Android emulator, each built with Ash for
 # x86_64-linux-android and compared with the same program built for the desktop.
 # GitHub's macOS runners have no nested virtualization, so the emulator is an x86_64
-# image on a Linux runner with KVM. The assets check is left out: hxn-file reads bundled
-# files through an Activity, which a program started from adb shell does not have. Then
-# `hxn me dev android` on a small app, built as an APK.
+# image on a Linux runner with KVM. The kernel assets check is left out: hxn-file reads
+# bundled files through an Activity, which a program started from adb shell does not have.
+# Then the window, input, GPU and 2D checks and a game made with `hxn me new`, each built
+# as an APK that runs the window host in a native activity, and `hxn me dev android` on a
+# small app.
 on:
   push:
     branches: [main]
@@ -34,6 +36,8 @@ jobs:
       - name: Set up Haxe, hxcpp, Ash, hxn and the haxelibs
         id: setup
         uses: ./.github/actions/setup
+        with:
+          gpu: "true"
       - name: Boot an emulator
         id: boot
         run: |
@@ -114,6 +118,67 @@ jobs:
         with:
           directory: packages/hxnme-physics/tests
           file: world-growth-checks.hxml
+      # The app checks print their pass line only when every check passes. The input check
+      # replays a fixed script, so its output is compared with the desktop's instead.
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-window/tests/window
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: packages/hxnme-window/tests/window
+          expect: Window checks passed
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-input/tests/input
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: packages/hxnme-input/tests/input
+          compare: "true"
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-gpu/tests/gpu
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: packages/hxnme-gpu/tests/gpu
+          expect: GPU checks passed
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-2d/tests/draw
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: packages/hxnme-2d/tests/draw
+          expect: 2D checks passed
+          minutes: 30
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-2d/tests/assets
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: packages/hxnme-2d/tests/assets
+          expect: 2D asset checks passed
+      # The game the template makes, for 60 frames. Probe prints a line after the last
+      # frame, because the game itself prints nothing.
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: Create a game
+        run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          cd "$RUNNER_TEMP/new"
+          hxn me new game
+          perl -0pi -e 's/^\[app\]\n/[app]\nframes = 60\n/m' game/hxnme.toml
+          cat > game/Probe.hx <<'HAXE'
+          import hxn.me.Res;
+          import hxn.me.Time;
+
+          class Probe {
+          	@:system(Update)
+          	static function last(time:Res<Time>)
+          		if (time.frame == hxn.me.AppLoop.FRAMES)
+          			Sys.println("the game ran its frames");
+          }
+          HAXE
+          perl -pi -e 's/run\(Game\)/run(Game, Probe)/' game/Main.hx
+          echo "GAME=$RUNNER_TEMP/new/game" >> "$GITHUB_ENV"
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: the game made with hxn me new
+        uses: ./.github/actions/android-app-check
+        with:
+          directory: ${{ env.GAME }}
+          expect: the game ran its frames
       # Changes the files of a small app while `hxn me dev android` runs it on the emulator.
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         name: hxnme/tests/dev android

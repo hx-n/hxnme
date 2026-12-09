@@ -1,0 +1,91 @@
+name: android-app-check
+description: >-
+  Builds a check program for Android with Ash as an APK, installs it on the booted
+  emulator, starts it, and fails unless its output contains a line, or matches what the
+  same program prints as a desktop Ash executable.
+
+inputs:
+  directory:
+    description: The directory of the program file.
+    required: true
+  file:
+    description: The program file.
+    default: app.hxml
+  expect:
+    description: A line that the app prints when it passes.
+    default: ""
+  compare:
+    description: true to require the output of the desktop Ash executable instead of a line.
+    default: "false"
+  minutes:
+    description: The time limit for each build and run, in minutes.
+    default: "20"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.directory }}
+      run: |
+        set +e
+        limit=$(( ${{ inputs.minutes }} * 60 ))
+        file=${{ inputs.file }}
+        if [ "${{ inputs.compare }}" = true ]; then
+          echo "== desktop"
+          # On Linux, the desktop window opens on a virtual X display when the setup installed one.
+          wrap=()
+          if [ "$RUNNER_OS" = Linux ] && command -v xvfb-run > /dev/null; then wrap=(xvfb-run -a); fi
+          timeout $limit hxn build hl $file --ash "$ASH" > desktop.txt 2>&1 || { cat desktop.txt; echo "::error::the desktop build failed in ${{ inputs.directory }}"; exit 1; }
+          desktop=$(tail -1 desktop.txt | sed 's/^ *//')
+          timeout $limit "${wrap[@]}" "$desktop" > expected.txt 2> expected.err || { cat expected.err; echo "::error::the desktop executable failed in ${{ inputs.directory }}"; exit 1; }
+        fi
+        echo "== Android emulator"
+        # hxn build writes the APK and prints the commands that install and start it.
+        timeout $limit hxn build hl $file --ash "$ASH" --target "$ANDROID_TRIPLE" > android.txt 2>&1 || { cat android.txt; echo "::error::the Android build failed in ${{ inputs.directory }}"; exit 1; }
+        apk=$(sed -n 's/^ *adb install -r //p' android.txt)
+        activity=$(sed -En 's/^ *adb shell am start (-W )?-n //p' android.txt | head -1)
+        package=${activity%%/*}
+        if [ -z "$apk" ] || [ -z "$activity" ]; then
+          cat android.txt
+          echo "::error::the Android build in ${{ inputs.directory }} did not make an APK"
+          exit 1
+        fi
+        # The checks share a package name and each one is a new APK.
+        adb uninstall "$package" > /dev/null 2>&1
+        adb install -r "$apk" > install.txt 2>&1 || { cat install.txt; echo "::error::the APK did not install in ${{ inputs.directory }}"; exit 1; }
+        adb logcat -c
+        adb logcat -b crash -c
+        adb shell am start -W -n "$activity" > /dev/null || { echo "::error::the app did not start in ${{ inputs.directory }}"; exit 1; }
+        # The activity finishes when the program returns, and Android keeps its process. The
+        # app ends when the activity is gone from the history lines, which list the live
+        # activities. Other lines can refer to an activity that finished.
+        end=$(( SECONDS + limit ))
+        while adb shell dumpsys activity activities | grep -E 'Hist +#[0-9]+: ActivityRecord' | grep -qF " $package/"; do
+          if [ $SECONDS -ge $end ]; then
+            echo "::error::the app in ${{ inputs.directory }} did not finish in ${{ inputs.minutes }} minutes"
+            break
+          fi
+          sleep 2
+        done
+        adb shell am force-stop "$package"
+        # The program's standard output goes to the device log, with a line where each log buffer begins.
+        adb logcat -d -v raw -s RustStdoutStderr:V | tr -d '\r' | grep -v '^--------- ' > out.txt
+        cat out.txt
+        adb logcat -d -b crash > crash.txt
+        if [ -s crash.txt ] && grep -qF "$package" crash.txt; then
+          cat crash.txt
+          echo "::error::the app in ${{ inputs.directory }} crashed"
+          exit 1
+        fi
+        if [ $SECONDS -ge $end ]; then
+          exit 1
+        fi
+        if [ "${{ inputs.compare }}" = true ]; then
+          if ! diff -u expected.txt out.txt; then
+            echo "::error::the Android app in ${{ inputs.directory }} differs from the desktop"
+            exit 1
+          fi
+        elif ! grep -qxF "${{ inputs.expect }}" out.txt; then
+          echo "::error::the Android app in ${{ inputs.directory }} did not print: ${{ inputs.expect }}"
+          exit 1
+        fi
