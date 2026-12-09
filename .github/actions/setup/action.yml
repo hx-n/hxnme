@@ -32,11 +32,11 @@ runs:
         dir="$(haxelib libpath hxcpp)"
         git -C "$dir" checkout -q 615adc73d5ef28f3f74ea47977c39c4f25ce256d
         (cd "$dir/tools/hxcpp" && haxe compile.hxml)
-    # hxnme uses hxn 0.3.19. Each library below is built with that release or an earlier
+    # hxnme uses hxn 0.3.20. Each library below is built with that release or an earlier
     # 0.3 release. It also brings the APK step for apps on Android. The command and the
     # haxelib come from the same commit.
     - shell: bash
-      run: echo "HXN_REV=9affa4b5a6fcf7b2f0e29407d877ab1532e24b34" >> "$GITHUB_ENV"
+      run: echo "HXN_REV=c6c9459282d3096e14421557479892d68f6530fd" >> "$GITHUB_ENV"
     - id: hxn-cache
       uses: actions/cache@v4
       with:
@@ -60,7 +60,7 @@ runs:
         if [ "${{ inputs.gpu }}" = true ]; then
           case "$RUNNER_OS" in
             macOS) drivers="hxn-gpu-metal:0.2.6" ;;
-            Linux) drivers="hxn-gpu-vulkan:0.3.6 hxn-gpu-gles:0.3.4" ;;
+            Linux) drivers="hxn-gpu-vulkan:0.3.7 hxn-gpu-gles:0.3.5" ;;
             Windows) drivers="hxn-gpu-d3d12:0.2.4" ;;
           esac
         fi
