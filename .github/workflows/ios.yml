@@ -1,9 +1,10 @@
 name: iOS
 
-# The kernel and physics checks in an iPhone simulator, each built with Ash for
-# aarch64-apple-ios-sim and compared with the same program built for the desktop. Then
-# the window, input, GPU and 2D checks and a game made with `hxn me new`, each built as
-# an app that runs the window host inside UIKit, and `hxn me dev ios` on a small app.
+# The kernel and physics checks in an iPhone simulator, each built for
+# aarch64-apple-ios-sim with Ash in one job and with hxcpp in the other, and compared with
+# the same program built for the desktop with that runtime. Then, with Ash, the window,
+# input, GPU and 2D checks and a game made with `hxn me new`, each built as an app that
+# runs the window host inside UIKit, and `hxn me dev ios` on a small app.
 on:
   push:
     branches: [main]
@@ -19,8 +20,12 @@ defaults:
 
 jobs:
   simulator:
-    name: iOS simulator
+    name: iOS simulator, ${{ matrix.runtime }}
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [hl, cpp]
     timeout-minutes: 120
     # Ash otherwise counts allocations only in whole 32 KiB regions, and the physics
     # allocation checks can pass when the code allocates.
@@ -44,94 +49,106 @@ jobs:
         name: hxnme/tests/toml-checks.hxml
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests
           file: toml-checks.hxml
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/plugins
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/plugins
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/systems
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/systems
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/loop
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/headless
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/headless
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/libraries
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/libraries
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/libraries-override
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/libraries-override
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/assets
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/assets
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/new
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/new
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme-physics/tests/checks.hxml
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-physics/tests
           file: checks.hxml
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme-physics/tests/concurrent-checks.hxml
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-physics/tests
           file: concurrent-checks.hxml
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme-physics/tests/world-growth-checks.hxml
         uses: ./.github/actions/ios-check
         with:
+          runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-physics/tests
           file: world-growth-checks.hxml
       # The app checks print their pass line only when every check passes. The input check
       # replays a fixed script, so its output is compared with the desktop's instead.
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme-window/tests/window
         uses: ./.github/actions/ios-app-check
         with:
           directory: packages/hxnme-window/tests/window
           expect: Window checks passed
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme-input/tests/input
         uses: ./.github/actions/ios-app-check
         with:
           directory: packages/hxnme-input/tests/input
           compare: "true"
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme-gpu/tests/gpu
         uses: ./.github/actions/ios-app-check
         with:
           directory: packages/hxnme-gpu/tests/gpu
           expect: GPU checks passed
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme-2d/tests/draw
         uses: ./.github/actions/ios-app-check
         with:
           directory: packages/hxnme-2d/tests/draw
           expect: 2D checks passed
           minutes: 30
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme-2d/tests/assets
         uses: ./.github/actions/ios-app-check
         with:
@@ -139,7 +156,7 @@ jobs:
           expect: 2D asset checks passed
       # The game the template makes, for 60 frames. Probe prints a line after the last
       # frame, because the game itself prints nothing.
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: Create a game
         run: |
           mkdir -p "$RUNNER_TEMP/new"
@@ -159,14 +176,14 @@ jobs:
           HAXE
           perl -pi -e 's/run\(Game\)/run(Game, Probe)/' game/Main.hx
           echo "GAME=$RUNNER_TEMP/new/game" >> "$GITHUB_ENV"
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: the game made with hxn me new
         uses: ./.github/actions/ios-app-check
         with:
           directory: ${{ env.GAME }}
           expect: the game ran its frames
       # Changes the files of a small app while `hxn me dev ios` runs it in the simulator.
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.runtime == 'hl' }}
         name: hxnme/tests/dev ios
         working-directory: packages/hxnme/tests/dev
         run: timeout 1200 hxn run hl app.hxml --vm "$ASH" -- ios

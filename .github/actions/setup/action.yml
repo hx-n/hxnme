@@ -32,11 +32,11 @@ runs:
         dir="$(haxelib libpath hxcpp)"
         git -C "$dir" checkout -q 615adc73d5ef28f3f74ea47977c39c4f25ce256d
         (cd "$dir/tools/hxcpp" && haxe compile.hxml)
-    # hxnme uses hxn 0.3.20. Each library below is built with that release or an earlier
-    # 0.3 release. It also brings the APK step for apps on Android. The command and the
-    # haxelib come from the same commit.
+    # hxnme uses hxn 0.3.20 and the commit after it that builds hxcpp programs for Android
+    # and iOS. Each library below is built with that release or an earlier 0.3 release. The
+    # command and the haxelib come from the same commit.
     - shell: bash
-      run: echo "HXN_REV=c6c9459282d3096e14421557479892d68f6530fd" >> "$GITHUB_ENV"
+      run: echo "HXN_REV=b150843b8cb5b94287049beb829a17385fbe0297" >> "$GITHUB_ENV"
     - id: hxn-cache
       uses: actions/cache@v4
       with:

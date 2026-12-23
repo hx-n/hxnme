@@ -1,7 +1,8 @@
 name: ios-check
 description: >-
-  Builds a check program for the iOS simulator with Ash, runs it in the booted simulator,
-  and fails unless it prints what the same program prints as a desktop Ash executable.
+  Builds a check program for the iOS simulator with Ash or hxcpp, runs it in the booted
+  simulator, and fails unless it prints what the same program prints as a desktop
+  executable built with the same runtime.
 
 inputs:
   directory:
@@ -10,6 +11,9 @@ inputs:
   file:
     description: The program file.
     default: app.hxml
+  runtime:
+    description: hl to build with Ash, or cpp to build with hxcpp.
+    default: hl
   minutes:
     description: The time limit for each build and run, in minutes.
     default: "20"
@@ -26,9 +30,12 @@ runs:
         status=0
         # build <log> <options...>: builds the program and prints the executable's path,
         # which hxn build prints on its last line.
+        runtime=${{ inputs.runtime }}
+        options=()
+        if [ "$runtime" = hl ]; then options=(--ash "$ASH"); fi
         build() {
           local log=$1; shift
-          if ! timeout $limit hxn build hl $file --ash "$ASH" "$@" > $log 2>&1; then
+          if ! timeout $limit hxn build $runtime $file "${options[@]}" "$@" > $log 2>&1; then
             cat $log >&2
             return 1
           fi

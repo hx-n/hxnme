@@ -1,8 +1,8 @@
 name: android-check
 description: >-
-  Builds a check program for Android with Ash, runs it on the booted emulator from its
-  pushed output directory, and fails unless it prints what the same program prints as a
-  desktop Ash executable.
+  Builds a check program for Android with Ash or hxcpp, runs it on the booted emulator,
+  and fails unless it prints what the same program prints as a desktop executable built
+  with the same runtime.
 
 inputs:
   directory:
@@ -11,6 +11,9 @@ inputs:
   file:
     description: The program file.
     default: app.hxml
+  runtime:
+    description: hl to build with Ash, or cpp to build with hxcpp.
+    default: hl
   compare:
     description: false to require only that the program exits with 0, for output that Android's math library rounds differently.
     default: "true"
@@ -29,9 +32,12 @@ runs:
         file=${{ inputs.file }}
         # build <log> <options...>: builds the program and prints the executable's path,
         # which hxn build prints on its last line.
+        runtime=${{ inputs.runtime }}
+        options=()
+        if [ "$runtime" = hl ]; then options=(--ash "$ASH"); fi
         build() {
           local log=$1; shift
-          if ! timeout $limit hxn build hl $file --ash "$ASH" "$@" > $log 2>&1; then
+          if ! timeout $limit hxn build $runtime $file "${options[@]}" "$@" > $log 2>&1; then
             cat $log >&2
             return 1
           fi
@@ -46,7 +52,10 @@ runs:
         program=$(build android.txt --target "$ANDROID_TRIPLE") \
           || { echo "::error::the Android build failed in ${{ inputs.directory }}"; exit 1; }
         dest="/data/local/tmp/hxnme/$(echo "${{ inputs.directory }}/$file" | tr '/.' '--')"
-        adb shell "rm -rf $dest && mkdir -p $dest" && adb push "$(dirname "$program")/." "$dest" > /dev/null
+        # Ash's output directory holds the program and the files it loads. hxcpp's also holds
+        # its build, so only the executable is pushed.
+        if [ "$runtime" = hl ]; then pushed="$(dirname "$program")/."; else pushed="$program"; fi
+        adb shell "rm -rf $dest && mkdir -p $dest" && adb push "$pushed" "$dest" > /dev/null
         # adb shell returns the program's exit code. Its output has CRLF line endings.
         timeout $limit adb shell "cd $dest && ASH_GC_TLAB=${ASH_GC_TLAB:-} ./$(basename "$program")" > out.raw 2> out.err
         code=$?
