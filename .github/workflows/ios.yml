@@ -65,6 +65,12 @@ jobs:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme/tests/systems
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/entities
+        uses: ./.github/actions/ios-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-entities/tests/entities
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/ios-check
         with:

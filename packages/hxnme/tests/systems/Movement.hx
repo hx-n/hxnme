@@ -25,7 +25,8 @@ class Movement {
 	}
 
 	@:system(Render, before = [Movement.draw])
-	static function clear() {
+	static function clear(recorder:Recorder) {
+		recorder.record("cleared");
 		Sys.println("Movement.clear");
 	}
 }

@@ -19,7 +19,7 @@ class SystemErrors {
 		"), once, "the Update systems are ordered in a cycle, each running before the next: Systems.a -> Systems.b -> Systems.a");
 		expect("a parameter is not a resource", systems("
 			@:system(Update) static function a(count:Int) {}
-		"), once, "Systems.a takes `count:Int`: a system takes Res<T> or ResMut<T>");
+		"), once, "Systems.a takes `count:Int`: a system takes Res<T>, ResMut<T> or a system parameter type");
 		expect("a constraint refers to nothing", systems("
 			@:system(Update, after = missing) static function a() {}
 		"), once, "Systems.a refers to `missing`, which is no system of the app and no class of its systems");
@@ -43,6 +43,14 @@ class SystemErrors {
 			@:system(Update) static function a(shape:hxn.me.Res<Shape>) {}
 		", ["Shape" => "interface Shape {}\n"]), once,
 			"`Shape` cannot be a resource: a resource is a class whose constructor takes no arguments, or an abstract with a static `create()`");
+		expect("a system parameter type takes a value that is not a resource", systems("
+			@:system(Update) static function a(p:Param) {}
+		", ["Param" => "@:hxnme.parameter\nclass Param {\n\tpublic function new(count:Int) {}\n}\n"]), once,
+			"`Int` cannot be a resource: a resource is a class whose constructor takes no arguments, or an abstract with a static `create()`");
+		expect("a system parameter type has no public constructor", systems("
+			@:system(Update) static function a(p:Param) {}
+		", ["Param" => "@:hxnme.parameter\nclass Param {\n\tfunction new() {}\n}\n"]), once,
+			"`Param` is a system parameter type without a public constructor");
 		expect("a constraint matches two classes", systems("
 			@:system(Update, after = Moves) static function a() {}
 		", [

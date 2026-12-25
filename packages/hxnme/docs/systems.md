@@ -43,6 +43,13 @@ expected type, so the abstract can read its type parameters at compile time.
 fields of `T`, and convert to `T`. The kernel records the reads and the
 writes of each system from these parameter types, and the dump shows them.
 
+Systems can also take the system parameter types of plugins, such as
+`Query<...>` and `Commands` of
+[hxnme-entities](../../hxnme-entities/README.md). The schedule creates one
+instance of each type, and passes it to each system that takes it.
+[Plugins](plugins.md#system-parameter-types) describes how a plugin
+declares one.
+
 `hxn.me.Events<T>` is a resource that holds a queue of events of type `T`.
 Systems with `ResMut<Events<T>>` push events, and systems with
 `Res<Events<T>>` read them, for example with a `for` loop. The schedule
@@ -72,6 +79,7 @@ Each of these is a compile error that points at the annotation:
 - The constraint refers to no system, or to a system in another phase.
 - The name matches more than one class or system.
 - The phase does not exist.
-- The parameter is not a resource.
+- The parameter is not a resource, and not a system parameter type.
 - The resource type is not a class with a constructor that takes no
-  arguments, and not an abstract with a static `create()`.
+  arguments, and not an abstract with a static `create()`. The same applies
+  to each argument of the constructor of a system parameter type.

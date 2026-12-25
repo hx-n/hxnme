@@ -55,6 +55,12 @@ jobs:
           directory: packages/hxnme/tests/systems
           runtime: ${{ inputs.runtime }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/entities
+        uses: ./.github/actions/check
+        with:
+          directory: packages/hxnme-entities/tests/entities
+          runtime: ${{ inputs.runtime }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/check
         with:
@@ -106,6 +112,7 @@ jobs:
         run: |
           haxe plugin-errors.hxml
           haxe system-errors.hxml
+          cd ../../hxnme-entities/tests && haxe entity-errors.hxml
 
   physics:
     name: physics, ${{ matrix.os }}

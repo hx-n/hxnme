@@ -46,6 +46,8 @@ The guides describe how to build an hxnme app in depth:
   steps, the lifecycle, and services such as the host that drives the frames.
 - [Assets](packages/hxnme/docs/assets.md): asset classes, typed references,
   loading and releasing.
+- [Entities](packages/hxnme-entities/README.md): components, queries and
+  commands of the entities plugin.
 
 ## Platforms
 

@@ -58,7 +58,9 @@ and each one is a haxelib under `packages/`. Read the
   `haxelib install hxn-window` run once. The check of the input plugin, in
   `packages/hxnme-input/tests/input`, needs the same. In
   `packages/hxnme-input/tests`, `haxe action-errors.hxml` checks the compile
-  errors of action sets.
+  errors of action sets. In `packages/hxnme-entities/tests`,
+  `haxe entity-errors.hxml` checks the compile errors of components,
+  queries and commands.
   Each check program has two program files. `<name>.hxml` runs on every
   runtime, and `<name>-simd.hxml` adds the SIMD paths, which run on Ash.
 - Run both files on Ash in hybrid, JIT and interpreter modes, for example

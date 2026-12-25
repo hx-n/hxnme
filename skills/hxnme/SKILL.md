@@ -135,6 +135,13 @@ the expected type. The app has one instance of `T`. The kernel derives each syst
 reads and writes from these types. So if the system writes a resource,
 declare it as `ResMut<T>`.
 
+Systems can also take the system parameter types of plugins, such as
+`Query<...>` and `Commands` of hxnme-entities. Each type is a class with
+`@:hxnme.parameter`, whose constructor takes resources. The schedule
+creates one instance. `@:hxnme.reads(...)` and `@:hxnme.writes(...)` on
+the class list the names that the dump records with each system. The method
+with `@:hxnme.afterSystem` runs after each system that takes the parameter.
+
 `hxn.me.Events<T>` is a resource that holds a queue. Writers take
 `ResMut<Events<T>>` and call `push`. Readers take `Res<Events<T>>` and loop
 over it. The schedule clears every queue after `Render`, so order the

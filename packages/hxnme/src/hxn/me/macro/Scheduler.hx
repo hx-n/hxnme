@@ -10,6 +10,15 @@ private typedef Param = {
 	var write:Bool;
 	var type:Type;
 	var key:String;
+	var parameter:Null<Parameter>;
+}
+
+// What a system parameter type declares with its metadata.
+private typedef Parameter = {
+	var reads:Array<String>;
+	var writes:Array<String>;
+	var needs:Array<Type>;
+	var after:Null<String>;
 }
 
 private typedef Ref = {
@@ -50,6 +59,14 @@ class Scheduler {
 		{key: "hxn.me.Lifecycle", field: "lifecycle"},
 		{key: "hxn.me.Display", field: "display"}
 	];
+
+	// The metadata of a system parameter type. The schedule creates one instance of the
+	// class, from the resources that its constructor takes. The class lists what it reads
+	// and writes, and the method with AFTER_SYSTEM runs after each system that takes it.
+	static inline final PARAMETER = ":hxnme.parameter";
+	static inline final READS = ":hxnme.reads";
+	static inline final WRITES = ":hxnme.writes";
+	static inline final AFTER_SYSTEM = ":hxnme.afterSystem";
 
 	static var generated = false;
 
@@ -157,7 +174,7 @@ class Scheduler {
 			for (arg in args) {
 				var param = parameter(arg.t, at);
 				if (param == null)
-					Context.error('$id takes `${arg.name}:${TypeTools.toString(arg.t)}`: a system takes Res<T> or ResMut<T>', at);
+					Context.error('$id takes `${arg.name}:${TypeTools.toString(arg.t)}`: a system takes Res<T>, ResMut<T> or a system parameter type', at);
 				for (other in system.params)
 					if (other.key == param.key)
 						Context.error('$id takes ${param.key} twice', at);
@@ -222,16 +239,54 @@ class Scheduler {
 	static function parameter(type:Type, at:Position):Null<Param> {
 		return switch Context.follow(type) {
 			case TAbstract(_.get() => {pack: ["hxn", "me"], name: name}, [resource]) if (name == "Res" || name == "ResMut"):
-				var key = TypeTools.toString(resource);
-				switch Context.follow(resource) {
-					case TInst(_.get() => c, _) if (!c.isInterface && c.kind.match(KNormal) && constructible(c)):
-					case TAbstract(_.get() => a, _) if (a.impl != null && TypeTools.findField(a.impl.get(), "create", true) != null):
-					case _:
-						Context.error('`$key` cannot be a resource: a resource is a class whose constructor takes no arguments, or an abstract with a static `create()`', at);
+				checkResource(resource, at);
+				{write: name == "ResMut", type: resource, key: TypeTools.toString(resource), parameter: null};
+			case TInst(_.get() => c, _) if (c.meta.has(PARAMETER)):
+				var followed = Context.follow(type);
+				var key = TypeTools.toString(followed);
+				var constructor = c.constructor == null ? null : c.constructor.get();
+				var needs = switch constructor == null || !constructor.isPublic ? null : Context.follow(constructor.type) {
+					case TFun(args, _): [for (arg in args) arg.t];
+					case _: Context.error('`$key` is a system parameter type without a public constructor', at);
 				}
-				{write: name == "ResMut", type: resource, key: key};
+				for (need in needs)
+					checkResource(need, at);
+				var after = null;
+				for (field in c.fields.get())
+					if (field.meta.has(AFTER_SYSTEM))
+						after = field.name;
+				{
+					write: false,
+					type: followed,
+					key: key,
+					parameter: {
+						reads: strings(c.meta.extract(READS)),
+						writes: strings(c.meta.extract(WRITES)),
+						needs: needs,
+						after: after
+					}
+				};
 			case _: null;
 		}
+	}
+
+	// Fails unless `resource` is a class whose constructor takes no arguments, or an abstract with a static `create()`.
+	static function checkResource(resource:Type, at:Position) {
+		switch Context.follow(resource) {
+			case TInst(_.get() => c, _) if (!c.isInterface && c.kind.match(KNormal) && constructible(c)):
+			case TAbstract(_.get() => a, _) if (a.impl != null && TypeTools.findField(a.impl.get(), "create", true) != null):
+			case _:
+				Context.error('`${TypeTools.toString(resource)}` cannot be a resource: a resource is a class whose constructor takes no arguments, or an abstract with a static `create()`', at);
+		}
+	}
+
+	// Returns the strings of each entry of a metadata, such as `@:hxnme.reads("a", "b")`.
+	static function strings(entries:Array<MetadataEntry>):Array<String> {
+		var out = [];
+		for (entry in entries)
+			for (param in entry.params)
+				out.push(text(param, entry.name));
+		return out;
 	}
 
 	static function constructible(c:ClassType):Bool {
@@ -334,30 +389,42 @@ class Scheduler {
 	static function define(systems:Array<System>) {
 		var pos = Context.currentPos();
 		var resources:Array<Param> = [];
+		var parameters:Array<Param> = [];
 		var users = new Map<String, {reads:Array<String>, writes:Array<String>}>();
-		for (kernel in KERNEL) {
-			resources.push({write: false, type: Context.getType(kernel.key), key: kernel.key});
-			users.set(kernel.key, {reads: [], writes: []});
+		function addResource(p:Param) {
+			if (users.exists(p.key))
+				return;
+			resources.push(p);
+			users.set(p.key, {reads: [], writes: []});
 		}
+		for (kernel in KERNEL)
+			addResource({write: false, type: Context.getType(kernel.key), key: kernel.key, parameter: null});
 		for (s in systems)
 			for (p in s.params) {
+				if (p.parameter == null) {
+					addResource(p);
+					(p.write ? users.get(p.key).writes : users.get(p.key).reads).push(s.id);
+					continue;
+				}
+				for (need in p.parameter.needs)
+					addResource({write: false, type: need, key: TypeTools.toString(need), parameter: null});
 				if (!users.exists(p.key)) {
-					resources.push(p);
+					parameters.push(p);
 					users.set(p.key, {reads: [], writes: []});
 				}
-				(p.write ? users.get(p.key).writes : users.get(p.key).reads).push(s.id);
+				users.get(p.key).reads.push(s.id);
 			}
 		var fields:Array<Field> = [];
 		var creates:Array<Expr> = [];
 		var clears:Array<Expr> = [];
-		var names = [];
+		var names = new Map<String, String>();
 		for (i in 0...resources.length) {
 			var r = resources[i];
 			var type = Context.toComplexType(r.type);
 			var use = users.get(r.key);
 			var kernel = Lambda.find(KERNEL, k -> k.key == r.key);
 			var name = kernel == null ? 'resource$i' : kernel.field;
-			names.push(name);
+			names.set(r.key, name);
 			fields.push({
 				name: name,
 				doc: '`${r.key}`. Read by: ${list(use.reads)}. Written by: ${list(use.writes)}.',
@@ -378,6 +445,26 @@ class Scheduler {
 			if (isEvents(r.type))
 				clears.push(macro $i{name}.clear());
 		}
+		// Parameters come after the resources that their constructors take.
+		for (i in 0...parameters.length) {
+			var p = parameters[i];
+			var type = Context.toComplexType(p.type);
+			var name = 'parameter$i';
+			names.set(p.key, name);
+			fields.push({
+				name: name,
+				doc: '`${p.key}`. Taken by: ${list(users.get(p.key).reads)}.',
+				access: [APrivate, AFinal],
+				kind: FVar(type, null),
+				pos: pos,
+			});
+			var path = switch type {
+				case TPath(path): path;
+				case _: throw "unreachable";
+			}
+			var args = [for (need in p.parameter.needs) macro $i{names.get(TypeTools.toString(need))}];
+			creates.push(macro $i{name} = ${{expr: ENew(path, args), pos: pos}});
+		}
 		fields.push({
 			name: "new",
 			doc: "Creates the resources of the app's systems.",
@@ -385,15 +472,30 @@ class Scheduler {
 			kind: FFun({args: [], ret: null, expr: macro $b{creates}}),
 			pos: pos,
 		});
-		var keys = [for (r in resources) r.key];
 		for (phase in PHASES) {
 			var calls:Array<Expr> = [];
 			var lines = [];
 			for (s in order(phase, systems)) {
-				var args = [for (p in s.params) macro $i{names[keys.indexOf(p.key)]}];
+				var args = [for (p in s.params) macro $i{names.get(p.key)}];
 				calls.push(macro $p{s.owner.split(".").concat([s.name])}($a{args}));
-				var reads = [for (p in s.params) if (!p.write) p.key];
-				var writes = [for (p in s.params) if (p.write) p.key];
+				for (p in s.params)
+					if (p.parameter != null && p.parameter.after != null) {
+						var method = p.parameter.after;
+						calls.push(macro $i{names.get(p.key)}.$method());
+					}
+				var reads = [], writes = [];
+				function note(names:Array<String>, name:String)
+					if (!names.contains(name))
+						names.push(name);
+				for (p in s.params)
+					if (p.parameter == null)
+						note(p.write ? writes : reads, p.key);
+					else {
+						for (name in p.parameter.reads)
+							note(reads, name);
+						for (name in p.parameter.writes)
+							note(writes, name);
+					}
 				var described = s.description == null ? "" : '. ${s.description}';
 				lines.push('\t${s.id}: reads ${list(reads)}, writes ${list(writes)}$described');
 			}

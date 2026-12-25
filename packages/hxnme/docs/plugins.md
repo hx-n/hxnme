@@ -115,3 +115,49 @@ Each of these is a compile error that reports the plugin:
 - The plugin class lacks the matching `@:plugin`.
 - The plugin class lacks a method of `hxn.me.Plugin`, or of a
   service it provides, or the method has another type.
+
+## System parameter types
+
+Besides resources, systems can take system parameter types, such as
+`Query<...>` and `Commands` of hxnme-entities. Plugins and apps can declare
+them. Each one is a class with `@:hxnme.parameter`. The schedule creates
+one instance of each class for the app. Its public constructor takes
+resources, by their types and not as `Res<T>`, and the schedule passes the
+resources of the app. In the example below, `Log` is a resource class of
+the app, and systems take `recorder:Recorder` and call `record`. The class lists what it reads
+and writes, and the dump shows those names with each system that takes it.
+The method with `@:hxnme.afterSystem` runs after each system that takes
+the parameter:
+
+```haxe
+@:hxnme.parameter
+@:hxnme.writes("game.Log")
+class Recorder {
+	final log:Log;
+	final lines:Array<String> = [];
+
+	public function new(log:Log) {
+		this.log = log;
+	}
+
+	public function record(line:String):Void
+		lines.push(line);
+
+	@:hxnme.afterSystem
+	public function flush():Void {
+		for (line in lines)
+			log.add(line);
+		lines.resize(0);
+	}
+}
+```
+
+| Metadata | Meaning |
+|---|---|
+| `@:hxnme.parameter` | The class is a system parameter type. |
+| `@:hxnme.reads(...)`, `@:hxnme.writes(...)` | Names, such as type paths, of what systems read and write through the parameter. The schedule records them with each system, and `-D hxnme_dump` shows them. |
+| `@:hxnme.afterSystem` | On a method: the schedule calls it after each system that takes the parameter. |
+
+The class can come from a macro. `Query<...>` uses `@:genericBuild`, and the
+class that it generates for each set of components has this metadata. So
+each set of components is a separate type, with its own instance.

@@ -1,0 +1,26 @@
+{
+  "name": "hxnme-entities",
+  "version": "0.0.1",
+  "license": "Apache",
+  "url": "https://github.com/hx-n/hxnme",
+  "description": "Entities for hxnme: components stored in arrays, typed queries, and commands that spawn and despawn",
+  "contributors": [
+    "darmie"
+  ],
+  "releasenote": "Components, archetype tables, queries and commands.",
+  "classPath": "src",
+  "dependencies": {
+    "hxnme": ""
+  },
+  "tags": [
+    "hashlink",
+    "hxcpp",
+    "ecs",
+    "engine",
+    "native",
+    "cppia",
+    "wasm",
+    "cross"
+  ],
+  "hxnme": {"plugin": "hxn.me.entities.EntitiesPlugin"}
+}
