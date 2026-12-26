@@ -4,7 +4,7 @@ name: Android
 # x86_64-linux-android with Ash in one job and with hxcpp in the other, and compared with
 # the same program built for the desktop with that runtime.
 # GitHub's macOS runners have no nested virtualization, so the emulator is an x86_64
-# image on a Linux runner with KVM. The kernel assets check is left out: hxn-file reads
+# image on a Linux runner with KVM. The kernel and scene asset checks are left out: hxn-file reads
 # bundled files through an Activity, which a program started from adb shell does not have.
 # Then the window, input, GPU and 2D checks and a game made with `hxn me new`, each built
 # with the same runtime as an APK that runs the window host in a native activity. With
@@ -96,6 +96,12 @@ jobs:
         with:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-entities/tests/hierarchy
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-entities/tests/scenes
+        uses: ./.github/actions/android-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-entities/tests/scenes
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/android-check

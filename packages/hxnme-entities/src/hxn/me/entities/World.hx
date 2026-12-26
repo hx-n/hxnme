@@ -118,6 +118,10 @@ class World {
 		free.push(index);
 	}
 
+	/** Returns the entities of the world, table by table, in the order of their rows. **/
+	public function entities():Array<Entity>
+		return [for (table in tables) for (e in table.entities) e];
+
 	/** Returns the table with the components `key`, in increasing order. **/
 	public function table(key:Array<Int>):Table {
 		var name = key.join(",");

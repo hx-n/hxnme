@@ -1,0 +1,4 @@
+-lib hxnme
+-main Main
+# Spawned entities follow scene changes, as under hxn me dev.
+-D hxnme_scene_reload

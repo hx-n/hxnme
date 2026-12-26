@@ -1,18 +1,23 @@
 # hxnme-entities
 
-hxnme-entities stores the entities of an hxnme app and their components.
-Its package is `hxn.me.entities`. [Systems](../hxnme/docs/systems.md) read
-the entities through typed queries, and spawn and despawn them through
-commands. List the plugin in the `hxnme.toml` colocated with the app's
-program file:
+hxnme-entities is hxnme's archetype ECS. It generates component storage
+and typed queries at compile time. Structural changes are queued and
+applied in order after each system returns.
+
+## Setup
+
+Add the plugin to the `hxnme.toml` next to your app's program file.
 
 ```toml
 plugins = ["hxnme-entities"]
 ```
 
+Import the ECS types from `hxn.me.entities`.
+
 ## Components
 
-Each component is a typedef of a structure, with `@:component`:
+Define a component as a structure typedef with `@:component`. An empty
+component like `Frozen` acts as a tag.
 
 ```haxe
 @:component typedef Position = {x:Float, y:Float}
@@ -21,18 +26,16 @@ Each component is a typedef of a structure, with `@:component`:
 @:component typedef Frozen = {}
 ```
 
-The typedef is a schema only. At compile time, the plugin generates the
-storage of each component. Each field of type `Float`, `Single`, `Int` or
-`UInt` gets an hxn typed buffer of the same precision: `Float64Buffer`,
-`Float32Buffer`, `Int32Buffer` or `UInt32Buffer` of the `hxn` package. The
-GPU and Rust libraries read the buffer without a copy. Each field of another type gets
-an array. Components without fields, such as `Frozen`, only mark the
-entities that have them.
+The plugin generates storage at compile time, one buffer or array per
+field. It stores `Float` in `Float64Buffer`, `Single` in `Float32Buffer`,
+`Int` in `Int32Buffer` and `UInt` in `UInt32Buffer`. The GPU and Rust
+libraries can read those hxn buffers directly. The plugin stores other
+types in plain arrays.
 
-Each field with `@:optional` can be left out of a component value. It then
-gets the value of its `@:default`, or else 0, false or null. Optional
-fields of type `Float`, `Single`, `Int`, `UInt` and `Bool` are stored
-without `Null`:
+You can leave out any field marked `@:optional`. The plugin fills it in
+from `@:default`, or uses 0, false or null based on the type. It stores
+optional `Float`, `Single`, `Int`, `UInt` and `Bool` fields without a
+`Null` wrapper.
 
 ```haxe
 @:component typedef Speed = {
@@ -41,18 +44,17 @@ without `Null`:
 }
 ```
 
-`@:requires` on a component lists the components that an entity gets with
-it, by their full paths. When a command spawns an entity with the component,
-or adds the component, the entity also gets each listed component that it
-does not have, with its defaults. Each field of a listed component must be
-optional. `Transform` requires `GlobalTransform` in this way.
+Use `@:requires` to list other components by their full paths. For
+example, `Transform` requires `GlobalTransform`. If you spawn an entity
+with `Transform` or add it later, the command adds `GlobalTransform` if
+it is missing. The command uses its defaults, so every field on a
+required component must be optional.
 
 ## Queries
 
-Systems take `Query<...>` with the components that they use. The examples
-below put the component typedefs in `Components.hx`, and the app passes
-the classes of its systems to `hxn.me.App.run`, as the
-[systems guide](../hxnme/docs/systems.md) describes:
+Systems declare component access in their `Query<...>` parameters. The
+examples use typedefs from `Components.hx` and pass system classes to
+`hxn.me.App.run`. See the [systems guide](../hxnme/docs/systems.md).
 
 ```haxe
 import Components;
@@ -73,45 +75,38 @@ class Movement {
 }
 ```
 
-| Type parameter | Meaning |
+| Type parameter | What it does |
 |---|---|
-| `T` | The entity has the component `T`, and the system reads it. |
-| `Mut<T>` | The entity has the component `T`, and the system reads and writes it. |
-| `With<T>` | The entity has the component `T`. The system does not read it. |
-| `Without<T>` | The entity does not have the component `T`. |
+| `T` | Requires `T` and gives the system read access. |
+| `Mut<T>` | Requires `T` and gives the system read and write access. |
+| `With<T>` | Requires `T` without exposing its fields. |
+| `Without<T>` | Excludes entities that have `T`. |
 
-Each item of the loop has the field `entity`, and a field for each
-component that the system reads. The field has the name of the type with a
-lower-case first letter, such as `position` for `Position`. The fields of
-the component read and write its buffers directly. The compiler rejects a
-write to a component that the system only reads, such as
-`e.velocity.x = 0` in the system above. The loop compiles to two plain
-loops, over the tables of the world and over their rows, and allocates
-nothing.
+Each match exposes `entity` and fields named after the readable components
+(`Position` becomes `e.position`). Those fields access component storage
+directly. The compiler rejects writes without `Mut<T>` and generates
+allocation-free loops over matching tables and rows.
 
-Each query also has `count()`, the number of entities that it matches, and
-`contains(entity)`. `get(entity)` returns the item of one entity, with the
-same fields as an item of the loop. It throws if the query does not match
-the entity, so check with `contains` first when the entity can be missing:
+Queries also provide `count()`, `contains(entity)` and `get(entity)`.
+`get` returns the same view as iteration and throws if the entity does
+not match.
 
 ```haxe
 if (targets.contains(e.target.entity))
 	targets.get(e.target.entity).position.x;
 ```
 
-Like the loop, `get` allocates nothing, as long as the item stays in the
-function that calls `get`.
+If you keep the result in the function that calls `get`, the lookup
+allocates nothing.
 
-The schedule records the components that each system reads and writes.
-With `-D hxnme_dump`, the compiler writes the generated schedule to a file,
-with these names for each system. Each system can take more than one query.
+A system can take more than one query. The schedule records which
+components each system reads and writes. Use `-D hxnme_dump` to write the
+generated schedule and those component names to a file.
 
 ## Commands
 
-Systems take `Commands` to change the entities. The macros of `Commands`
-take each component as its type with the value, such as
-`Position({x: 0, y: 0})`, and a component without fields as its type
-alone, such as `Frozen`:
+The `Commands` macros take component values as
+`Position({x: 0, y: 0})` and tags as bare types such as `Frozen`.
 
 ```haxe
 import Components;
@@ -135,48 +130,47 @@ class Spawner {
 }
 ```
 
-| Method | Does |
+| Method | What it does |
 |---|---|
-| `spawn(components...)` | Spawns an entity with the components, and returns its `Entity`. |
-| `add(entity, component)` | Gives the entity the component. If the entity has it, the values change. |
-| `remove(entity, Type)` | Takes the component from the entity. |
-| `despawn(entity)` | Takes the entity out of the world. |
+| `spawn(components...)` | Queues a new entity with these components and returns its `Entity` ID. |
+| `add(entity, component)` | Adds the component or replaces its values if the entity already has it. |
+| `remove(entity, Type)` | Removes the component from the entity. |
+| `despawn(entity)` | Removes the entity from the world. |
 
-The values go into a buffer of the commands, so a command allocates no
-object for them.
+Commands run in order after the system returns. You can queue more
+commands for the ID that `spawn` returns, as the example does with
+`add` and `remove`. Queries in that system do not see the queued
+changes. The queue ignores commands for entities that already left the
+world.
 
-The commands apply in order after the system returns. Until then, the
-queries of the system do not change, and the spawned entity is not in the
-world yet. Later commands of the same system can use its `Entity`, as the
-`add` and `remove` above do, because they apply after the spawn. Commands for an entity that is no longer in the world do
-nothing.
+The queue buffers component values without creating a separate object
+for each value.
 
 ## Hierarchy
 
-Entities can have a parent. `Parent` holds the parent of an entity, and
-`Children` holds the children of an entity, in the order that they got
-their parent. Commands change both, and keep them in step:
+Use hierarchy commands to change an entity's parent. The commands update
+both `Parent` and `Children`. The `Children` list keeps children in the
+order you attach them.
 
-| Method | Does |
+| Method | What it does |
 |---|---|
-| `setParent(child, parent)` | Makes `parent` the parent of `child`. If `child` had a parent, it leaves that parent's children. |
-| `removeParent(child)` | Takes the parent from `child`, so that it becomes a root. |
-| `despawn(entity)` | Despawns the entity. Each of its children loses its parent and becomes a root. |
+| `setParent(child, parent)` | Attaches `child` to `parent` and removes it from its old parent's list, if it had one. |
+| `removeParent(child)` | Detaches `child` so it becomes a root, an entity with no parent. |
+| `despawn(entity)` | Removes the entity and leaves its children in the world as roots. |
 | `despawnTree(entity)` | Despawns the entity and its descendants. |
 
-Applying `setParent` throws if the parent is the child or one of its
-descendants. `spawn`, `add` and `remove` do not take `Parent` or
-`Children`. Read them with queries, such as `Query<Children>`, and look up
-the parent or a child with `get`.
+The queue throws when it applies `setParent` if the proposed parent is the
+child itself or one of its descendants. Read `Parent` and `Children`
+through queries such as `Query<Children>`. Use `get` to look up a parent or
+child in a query.
 
 ## Transforms
 
-`Transform` places an entity relative to its parent, or to the world if it
-has no parent. It has a position (`x`, `y`, `z`), a rotation as a unit
-quaternion (`qx`, `qy`, `qz`, `qw`) and a scale (`sx`, `sy`, `sz`). Each
-field is optional, and the default is no move, no rotation and a scale of
-1. For a 2D rotation by `angle` radians, set `qz` to `Math.sin(angle / 2)`
-and `qw` to `Math.cos(angle / 2)`:
+`Transform` stores position, rotation and scale relative to the parent.
+For a root, those values are relative to the world. Position uses `x`,
+`y` and `z`. Rotation uses a unit quaternion (`qx`, `qy`, `qz`, `qw`).
+Scale uses `sx`, `sy` and `sz`. All fields are optional. The defaults
+leave the entity at the origin with no rotation and a scale of 1.
 
 ```haxe
 var ship = commands.spawn(Transform({x: 100, y: 50}));
@@ -184,71 +178,133 @@ var turret = commands.spawn(Transform({x: 10, qz: Math.sin(angle / 2), qw: Math.
 commands.setParent(turret, ship);
 ```
 
-Each entity that gets a `Transform` also gets a `GlobalTransform`. It places
-the entity in the world, as an affine matrix of three columns, `xx` to
-`zz`, and a translation, `tx`, `ty` and `tz`. The fields are `Single`, so
-the GPU reads the columns as they are.
+An entity with `Transform` also gets `GlobalTransform`. This stores its
+world-space transform as an affine matrix with three columns (`xx` to
+`zz`) and a translation (`tx`, `ty`, `tz`). The fields use `Single` so
+the GPU can read the columns directly.
 
-The plugin's system `hxn.me.entities.TransformSystems.propagate` sets each
-`GlobalTransform` at the start of `Render`, after the app's `Update`
-systems move the entities. It sets each root first, then the descendants of
-each root, so a parent is set before its children. Each entity without a
-`Transform` passes the `GlobalTransform` of its parent on to its children.
-Systems that read `GlobalTransform` in `Render` run after it:
+`hxn.me.entities.TransformSystems.propagate` updates these matrices at the
+start of `Render`, after `Update`. It works from each root down. The plugin
+computes the matrices on the CPU because each child depends on its
+parent's matrix. An entity with `GlobalTransform` but no `Transform` of
+its own can pass its parent's matrix on to its children.
+
+If your render system reads `GlobalTransform`, order it after
+`TransformSystems`.
 
 ```haxe
 @:system(Render, after = hxn.me.entities.TransformSystems)
 static function draw(placed:Query<Sprite, GlobalTransform>) {}
 ```
 
-The system computes the matrices on the CPU, because each one depends on
-the one of its parent.
+## Scenes
+
+A `Scene` is a set of entities and their components, written as JSON. Use
+scenes for levels, and for prefabs: scenes with one root entity that you
+spawn many times. `commands.spawnScene(scene)` spawns a copy of every
+entity in the scene and returns the first root.
+
+```json
+{"entities": [
+	{"id": "player", "components": {"Position": {"x": 0, "y": 0}, "Target": {"entity": "goal"}}, "children": [
+		{"components": {"Label": {"text": "hat"}}}
+	]},
+	{"id": "goal", "components": {"Position": {"x": 10, "y": 0}}},
+	{"scene": "crate.json", "components": {"Position": {"x": 4, "y": 0}}}
+]}
+```
+
+Each entity can have these fields:
+
+| Field | What it does |
+|---|---|
+| `id` | Names the entity so that `Entity` fields elsewhere in the file can point to it, as `Target` points to `goal`. |
+| `components` | Gives each component's value by name. Optional fields you leave out get their defaults. |
+| `children` | Lists entities that get this entity as their parent, in order. |
+| `scene` | Copies another scene with one root entity, from a path relative to this file. `components` then replaces or adds to the root's components. |
+
+A scene names a component by its typedef name, such as `Position`. To use
+another name, pass it to the metadata, as in `@:component("Hp")`. If two
+components share a name, write the full path, such as `game.Position`.
+Don't put `Parent` or `Children` in a scene. They come from `children`.
+
+Scenes can hold `Float`, `Single`, `Int`, `UInt`, `Bool`, `String` and
+`Entity` fields, and arrays of those types. Mark any other field
+`@:transient @:optional`. Scenes skip it, and spawned entities get its
+default.
+
+Declare scenes as assets of type `Scene` and load them with `Assets`.
+Declare every scene that another scene uses as well, because hxn-assets
+only bundles declared files.
+
+```haxe
+@:build(hxn.me.Assets.build())
+class GameAssets {
+	@:asset("levels/one.json") public static var One:AssetRef<Scene>;
+	@:asset("prefabs/crate.json") public static var Crate:AssetRef<Scene>;
+}
+```
+
+`Scene.write(world)` saves every entity in the world as scene JSON.
+`Scene.write(world, roots)` saves only `roots` and their descendants.
+Entities that a field points to get IDs such as `e1`. To load a save,
+pass `Scene.read(text)` to `spawnScene`. `Scene.read` cannot load a
+scene that uses other scenes. Load those as assets.
+
+Under `hxn me dev`, a scene reloads in place when you save its file. At
+the start of the next frame, the entities spawned from it change to
+match. An entity keeps its ID if the new file still has its `id`. Entities
+without an `id` are matched by their position in the file. Values in the
+file replace the entity's values. Components that the old file gave and
+the new one doesn't are removed. Components that your systems added stay.
+To get the same behavior outside `hxn me dev`, for example in a test that
+calls `scene.replaceWith(Scene.read(text))`, compile with
+`-D hxnme_scene_reload`.
 
 ## Entities and the world
 
-`Entity` identifies one entity. It holds an index and a generation. When an
-entity is despawned, a later entity can get its index, with the next
-generation, so the old `Entity` no longer refers to anything. The world uses
-the free indices in the order that it freed them. `Entity.NONE` refers to no
-entity.
+`Entity` is an ID made up of an index and a generation. The world reuses
+freed indices oldest first and gives a reused index its next generation.
+That lets `alive(entity)` distinguish a stale ID from the entity that
+now uses the same index. Use `Entity.NONE` when there is no entity.
 
-`hxn.me.entities.World` is the resource that holds the entities. Take it
-as `Res<World>` for the field `count`, the number of entities, and the
-method `alive(entity)`. Each world holds
-up to 4194304 entities at one time.
+Take `hxn.me.entities.World` as `Res<World>` to read `count` or call
+`alive(entity)`. A world holds up to 4,194,304 entities at once.
 
-The world keeps the entities that have the same set of components in one
-table, with one row for each entity and one column for each component. A
-query walks the tables that match it. When an entity gains or loses a
-component, the world moves its row to the table of its new set. So a query
-visits the entities by table, and the order changes when entities move.
+Entities with the same component set share a table, with one row per
+entity and one column per component. Adding or removing a component moves
+the entity's row to another table. Queries walk table by table, so the
+order can change when an entity moves.
 
 ## Compile errors
 
-Each of these is a compile error:
+The compiler rejects these cases.
 
-- A query or a command uses a type that is not a typedef with `@:component`.
-- A component typedef is not a structure, or it has type parameters.
-- A query takes a component more than once.
-- A query reads two components whose item fields have the same name, such
-  as two types named `Position` in two packages, or a component named
-  `Entity`.
-- A system writes a field of a component that its query only reads.
-- A command gives a component with fields no value, or gives a component
-  without fields a value.
-- A spawned entity gets a component more than once.
-- A component value lacks a field that is not optional, or has a field
-  that the component does not have.
-- A field has `@:default` without `@:optional`.
-- A component requires a component with a field that is not optional.
-- A command spawns, adds or removes `Parent` or `Children`.
+- A query or command uses a type without an `@:component` typedef.
+- A component typedef describes something other than a structure or takes
+  type parameters.
+- A query lists the same component twice or produces conflicting field
+  names. This can happen with two types named `Position` from different
+  packages, or with a component named `Entity`.
+- A system writes to a field through a read-only query.
+- A command omits the value for a component with fields or supplies a
+  value for a tag.
+- A spawn lists the same component twice.
+- A component value omits a required field or includes an unknown field.
+- A field uses `@:default` without `@:optional`.
+- A component listed in `@:requires` has a required field.
+- A call to `spawn`, `add` or `remove` names `Parent` or `Children`.
+- A field uses `@:transient` without `@:optional`.
+- `@:component` gets an argument that is not a string.
 
 ## Checks
 
-In the directory of this package:
+Run each command from this package's directory.
 
 ```
 cd tests/entities && hxn check hl cpp cppia app.hxml --vm ash
 cd tests/hierarchy && hxn check hl cpp cppia app.hxml --vm ash
+cd tests/scenes && hxn check hl cpp cppia app.hxml --vm ash
+cd tests/scene-assets && hxn check hl cpp cppia app.hxml --vm ash
 cd tests && haxe entity-errors.hxml
 ```

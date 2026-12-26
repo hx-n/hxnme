@@ -6,6 +6,21 @@ import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 
+/** How a scene holds the value of a field. **/
+enum Codec {
+	CFloat;
+	CSingle;
+	CInt;
+	CUInt;
+	CBool;
+	CString;
+	CEntity;
+	CArray(item:Codec);
+
+	/** A type that a scene cannot hold, with its name. **/
+	CNone(type:String);
+}
+
 /** One field of a component, in declaration order. **/
 typedef ComponentField = {
 	var name:String;
@@ -20,6 +35,15 @@ typedef ComponentField = {
 		value of its `@:default`, or else 0, false or null.
 	**/
 	var fallback:Null<Expr>;
+
+	/** How a scene holds the value. **/
+	var codec:Codec;
+
+	/** True if the field's type is `Null<T>`, so a scene can give it null. **/
+	var nullable:Bool;
+
+	/** True if scenes leave the field out, from `@:transient`. **/
+	var transient:Bool;
 }
 
 /** One component type, and the column class that stores it. **/
@@ -29,6 +53,9 @@ typedef Component = {
 
 	/** The name of the typedef, such as `Position`. **/
 	var name:String;
+
+	/** The name of the component in scenes: the argument of `@:component`, or else `name`. **/
+	var key:String;
 
 	/** The typedef as a type in code. **/
 	var type:ComplexType;
@@ -82,6 +109,15 @@ class Storage {
 				Context.error('`${TypeTools.toString(type)}` is not a component: a component is a typedef with @:component', pos);
 		}
 		var path = def.module.split(".").pop() == def.name ? def.module : '${def.module}.${def.name}';
+		var key = def.name;
+		for (entry in def.meta.extract(":component"))
+			for (param in entry.params)
+				switch param.expr {
+					case EConst(CString(name, _)) if (name != ""):
+						key = name;
+					case _:
+						Context.error("@:component takes the name of the component in scenes, such as @:component(\"Position\")", param.pos);
+				}
 		var anon = switch Context.follow(def.type) {
 			case TAnonymous(a): a.get();
 			case _: Context.error('`$path` is not a component: a component typedef is a structure, such as {x:Float, y:Float}', def.pos);
@@ -93,6 +129,7 @@ class Storage {
 		var component:Component = {
 			path: path,
 			name: def.name,
+			key: key,
 			type: TPath({pack: module, name: moduleName, sub: moduleName == def.name ? null : def.name}),
 			fields: [for (f in fields) field(f, path)],
 			column: {pack: PACK.split("."), name: "Column_" + StringTools.replace(path, ".", "_")},
@@ -121,7 +158,45 @@ class Storage {
 		var fallback = !optional ? null : defaults.length > 0 ? defaults[0].params[0] : zero(type);
 		if (optional && fallback == null)
 			fallback = macro null;
-		return {name: f.name, type: Context.toComplexType(type), buffer: buffer(type), fallback: fallback};
+		var transient = f.meta.has(":transient");
+		if (transient && !optional)
+			Context.error('${path}.${f.name} has @:transient without @:optional: scenes leave the field out, so it needs a default', f.meta.extract(":transient")[0].pos);
+		var inner = type;
+		var nullable = false;
+		switch type {
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [t]):
+				inner = t;
+				nullable = true;
+			case _:
+		}
+		return {
+			name: f.name,
+			type: Context.toComplexType(type),
+			buffer: buffer(type),
+			fallback: fallback,
+			codec: codec(inner),
+			nullable: nullable,
+			transient: transient,
+		};
+	}
+
+	// Returns how a scene holds a value of type `type`.
+	static function codec(type:Type):Codec {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => {pack: [], name: "Float"}, []): CFloat;
+			case TAbstract(_.get() => {pack: [], name: "Single"}, []): CSingle;
+			case TAbstract(_.get() => {pack: [], name: "Int"}, []): CInt;
+			case TAbstract(_.get() => {pack: [], name: "UInt"}, []): CUInt;
+			case TAbstract(_.get() => {pack: [], name: "Bool"}, []): CBool;
+			case TAbstract(_.get() => {pack: ["hxn", "me", "entities"], name: "Entity"}, []): CEntity;
+			case TInst(_.get() => {pack: [], name: "String"}, []): CString;
+			case TInst(_.get() => {pack: [], name: "Array"}, [item]):
+				switch codec(item) {
+					case CNone(_) | CArray(_): CNone(TypeTools.toString(type));
+					case c: CArray(c);
+				}
+			case _: CNone(TypeTools.toString(type));
+		}
 	}
 
 	// Returns the zero value of a basic type, or null for any other type.
@@ -240,17 +315,51 @@ class Storage {
 		}
 		var clears = [for (n in [for (f in arrays) f.name]) macro this.$n.resize(0)];
 		var path = c.path;
+		var key = c.key;
 		var make:Expr = {expr: ENew(c.column, []), pos: pos};
+		var requiredIds = [for (t in c.requires) requiredId(t, pos)];
+		var sceneFields = [for (f in c.fields) if (!f.transient) f.name];
+		var reads = [for (f in c.fields) readField(c, f)];
+		var args = [for (f in c.fields) macro $i{"__hxnme_" + f.name}];
+		var writes = [for (f in c.fields) if (!f.transient) writeField(c, f)];
+		var adopts = [for (f in c.fields) adoptField(f)].filter(e -> e != null);
+		// The locals of the fields are in the function's own block, so that the push sees them.
+		var readBody:Expr = {
+			expr: EBlock([macro reader.begin(value, $v{path}, FIELDS)].concat(reads).concat([macro push($a{args})])),
+			pos: pos
+		};
 		var definition = macro class Column {
 			static var id = -1;
+			static final FIELDS:Array<String> = $v{sceneFields};
 
 			var capacity = 0;
+
+			// Lists the component for scenes before any static initializer runs.
+			static function __init__()
+				hxn.me.entities.Components.declare($v{path}, $v{key}, componentId);
 
 			/** Returns the number of the component, and gives it one the first time. **/
 			public static function componentId():Int {
 				if (id < 0)
-					id = hxn.me.entities.Components.register($v{path}, create);
+					id = hxn.me.entities.Components.register($v{path}, $v{key}, create, requires);
 				return id;
+			}
+
+			// Returns the numbers of the components that an entity gets with this one.
+			static function requires():Array<Int>
+				return $a{requiredIds};
+
+			public function read(value:Dynamic, reader:hxn.me.entities.SceneReader):Void
+				$readBody;
+
+			public function write(row:Int, writer:hxn.me.entities.SceneWriter):Void {
+				writer.beginObject();
+				$b{writes};
+				writer.endObject();
+			}
+
+			public function adopt(row:Int, map:Array<Int>):Void {
+				$b{adopts};
 			}
 
 			static function create():hxn.me.entities.Column
@@ -304,6 +413,118 @@ class Storage {
 		definition.fields = definition.fields.concat(fields);
 		definition.pos = pos;
 		Context.defineType(definition);
+		// Each component that this one requires gets its column too, and must need no value.
+		for (t in c.requires) {
+			var other = component(t, pos);
+			if (Lambda.exists(other.fields, f -> f.fallback == null))
+				Context.error('${c.path} requires ${other.path}, whose fields must all be optional', pos);
+		}
+	}
+
+	// Returns the expression that gives the number of the component `t`. The column class of `t`
+	// can be defined after this one, so the expression names it without defining it.
+	static function requiredId(t:Type, pos:Position):Expr {
+		return switch resolve(t) {
+			case TType(ref, _):
+				var def = ref.get();
+				var path = def.module.split(".").pop() == def.name ? def.module : '${def.module}.${def.name}';
+				var name = "Column_" + StringTools.replace(path, ".", "_");
+				macro $p{PACK.split(".").concat([name])}.componentId();
+			case _:
+				Context.error('`${TypeTools.toString(t)}` is not a component: a component is a typedef with @:component', pos);
+		}
+	}
+
+	// Returns the statement that reads the field `f` of a scene value into the local `__hxnme_<name>`.
+	static function readField(c:Component, f:ComponentField):Expr {
+		var local = "__hxnme_" + f.name;
+		var t = f.type;
+		var name = f.name;
+		if (f.transient)
+			return macro var $local:$t = ${f.fallback};
+		var decode = decoder(f.codec, macro __hxnme_field);
+		if (f.nullable)
+			decode = macro __hxnme_field == null ? null : $decode;
+		var missing = f.fallback != null ? f.fallback : macro throw reader.lacks($v{name});
+		return macro var $local:$t = if (reader.has(value, $v{name})) {
+			var __hxnme_field:Dynamic = reader.field(value, $v{name});
+			$decode;
+		} else $missing;
+	}
+
+	static function decoder(codec:Codec, value:Expr):Expr {
+		return switch codec {
+			case CFloat: macro reader.float($value);
+			case CSingle: macro(reader.float($value) : Single);
+			case CInt: macro reader.int($value);
+			case CUInt: macro reader.uint($value);
+			case CBool: macro reader.bool($value);
+			case CString: macro reader.string($value);
+			case CEntity: macro reader.entity($value);
+			case CArray(item):
+				var each = decoder(item, macro __hxnme_item);
+				macro [for (__hxnme_item in reader.array($value)) $each];
+			case CNone(type): macro throw reader.unsupported($v{type});
+		}
+	}
+
+	// Returns the statements that write the field `f` of `row`.
+	static function writeField(c:Component, f:ComponentField):Expr {
+		var name = f.name;
+		var value = macro this.$name[row];
+		var body = encoder(c, f, f.codec, macro __hxnme_value);
+		var holdsNull = f.nullable || f.codec.match(CString | CArray(_));
+		if (holdsNull)
+			body = macro if (__hxnme_value == null) writer.nothing() else $body;
+		return macro {
+			writer.key($v{name});
+			var __hxnme_value = $value;
+			$body;
+		};
+	}
+
+	static function encoder(c:Component, f:ComponentField, codec:Codec, value:Expr):Expr {
+		return switch codec {
+			case CFloat: macro writer.float($value, false);
+			case CSingle: macro writer.float($value, true);
+			case CInt: macro writer.int($value);
+			case CUInt: macro writer.uint($value);
+			case CBool: macro writer.bool($value);
+			case CString: macro writer.string($value);
+			case CEntity: macro writer.entity($value);
+			case CArray(item):
+				var each = encoder(c, f, item, macro __hxnme_item);
+				macro {
+					writer.beginArray();
+					for (__hxnme_item in $value)
+						$each;
+					writer.endArray();
+				};
+			case CNone(type): macro throw writer.unsupported($v{c.path}, $v{f.name}, $v{type});
+		}
+	}
+
+	// Returns the statement that gives `row` its own copy of the array in the field `f`, with each
+	// entity mapped through `map`, or null if the field needs neither.
+	static function adoptField(f:ComponentField):Null<Expr> {
+		var name = f.name;
+		return switch f.codec {
+			case CEntity:
+				macro this.$name[row] = hxn.me.entities.SceneReader.relink(this.$name[row], map);
+			case CArray(CEntity):
+				macro {
+					var items = this.$name[row];
+					if (items != null)
+						this.$name[row] = [for (e in items) hxn.me.entities.SceneReader.relink(e, map)];
+				};
+			case CArray(_):
+				macro {
+					var items = this.$name[row];
+					if (items != null)
+						this.$name[row] = items.copy();
+				};
+			case _: null;
+		}
 	}
 }
 #end

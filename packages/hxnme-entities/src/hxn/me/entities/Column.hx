@@ -23,4 +23,22 @@ abstract class Column {
 
 	/** Removes every row. **/
 	public abstract function clear():Void;
+
+	/**
+		Adds a row with the values of `value`, an object that `haxe.Json`
+		parsed from a scene. Fields that the value leaves out get their
+		defaults. It throws through `reader` if the value does not fit the
+		component.
+	**/
+	public abstract function read(value:Dynamic, reader:SceneReader):Void;
+
+	/** Writes the values of `row` as a JSON object to `writer`. **/
+	public abstract function write(row:Int, writer:SceneWriter):Void;
+
+	/**
+		Makes the values of `row`, copied from a scene, the row's own: each
+		array field gets a copy of its array, and each entity field the entity
+		that `map` gives for its index in the scene.
+	**/
+	public abstract function adopt(row:Int, map:Array<Int>):Void;
 }

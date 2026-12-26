@@ -18,6 +18,7 @@ import haxe.macro.Expr;
 	```
 
 	Write a component without fields as its type alone, such as `Frozen`.
+	`spawnScene` spawns the entities of a `Scene`.
 **/
 @:hxnme.parameter
 @:hxnme.writes("hxn.me.entities.World")
@@ -30,6 +31,8 @@ class Commands {
 	static inline final SET_PARENT = 5;
 	static inline final REMOVE_PARENT = 6;
 	static inline final DESPAWN_TREE = 7;
+	static inline final SPAWN_SCENE = 8;
+	static inline final REFRESH_SCENES = 9;
 
 	/** The world that the commands change. **/
 	public final world:World;
@@ -39,6 +42,12 @@ class Commands {
 	final ops:Array<Int> = [];
 	#if !macro
 	var hierarchy:Null<Hierarchy>;
+	// The scenes of the queued spawns, and the entities of the scene that `apply` spawns.
+	final scenes:Array<Scene> = [];
+	final map:Array<Int> = [];
+	#if (hxnme_dev || hxnme_scene_reload)
+	final instances:Array<SceneInstance> = [];
+	#end
 	#end
 
 	public function new(world:World) {
@@ -89,6 +98,56 @@ class Commands {
 		ops.push(REMOVE_PARENT);
 		ops.push(cast child);
 	}
+
+	#if !macro
+	/**
+		Spawns the entities of `scene`, and returns its first root entity.
+		The entities are in the world after the system returns. To give the
+		root a parent, call `setParent` after this.
+	**/
+	public function spawnScene(scene:Scene):Entity {
+		var n = scene.count;
+		if (n == 0)
+			return Entity.NONE;
+		ops.push(SPAWN_SCENE);
+		ops.push(scenes.length);
+		ops.push(n);
+		scenes.push(scene);
+		var first = Entity.NONE;
+		for (i in 0...n) {
+			var e = world.reserve();
+			ops.push(cast e);
+			if (i == 0)
+				first = e;
+		}
+		return first;
+	}
+
+	/**
+		Changes the entities that `spawnScene` made from each scene with a
+		new revision to match the scene. `SceneSystems` calls it each frame.
+		It does nothing unless the app runs under `hxn me dev` or with
+		`-D hxnme_scene_reload`.
+	**/
+	public function refreshScenes():Void {
+		#if (hxnme_dev || hxnme_scene_reload)
+		var i = 0;
+		while (i < instances.length) {
+			var instance = instances[i];
+			if (!world.alive(cast instance.entities[0])) {
+				instances.splice(i, 1);
+				continue;
+			}
+			if (instance.revision != instance.scene.revision) {
+				ops.push(REFRESH_SCENES);
+				ops.push(0);
+				return;
+			}
+			i++;
+		}
+		#end
+	}
+	#end
 
 	/** Returns the column that holds the values of the added components `id`. **/
 	@:noCompletion public function stage(id:Int):Column {
@@ -197,6 +256,24 @@ class Commands {
 				case DESPAWN_TREE:
 					links().despawn(entity, true);
 					i += 2;
+				case SPAWN_SCENE:
+					var scene = scenes[ops[i + 1]];
+					var n = ops[i + 2];
+					map.resize(0);
+					for (k in 0...n)
+						map.push(ops[i + 3 + k]);
+					spawnRows(scene);
+					#if (hxnme_dev || hxnme_scene_reload)
+					instances.push(new SceneInstance(scene, map.copy()));
+					#end
+					i += 3 + n;
+				case REFRESH_SCENES:
+					#if (hxnme_dev || hxnme_scene_reload)
+					for (instance in instances)
+						if (instance.revision != instance.scene.revision && world.alive(cast instance.entities[0]))
+							refresh(instance);
+					#end
+					i += 2;
 				case _:
 					if (hierarchy != null)
 						hierarchy.despawn(entity, false);
@@ -207,9 +284,106 @@ class Commands {
 		}
 	}
 
+	// Places the entities of `scene`, which `map` gives, with copies of its values, and gives them their parents.
+	function spawnRows(scene:Scene):Void {
+		for (k in 0...scene.count) {
+			var e:Entity = cast map[k];
+			var table = scene.table(k, world);
+			world.place(e, table);
+			var p = scene.starts[k];
+			while (p < scene.starts[k + 1]) {
+				var id = scene.parts[p];
+				var column = table.column(id);
+				column.pushFrom(scene.columns[id], scene.parts[p + 1]);
+				column.adopt(column.length - 1, map);
+				p += 2;
+			}
+		}
+		for (k in 0...scene.count)
+			if (scene.parents[k] >= 0)
+				links().setParent(cast map[k], cast map[scene.parents[k]]);
+	}
+
+	#if (hxnme_dev || hxnme_scene_reload)
+	// Changes the entities of `instance` to match the new revision of its scene. An entity keeps its
+	// place if the scene still has its key. The values that the scene gives replace the entity's, the
+	// components that the old revision gave and the new one does not are removed, and components that
+	// systems added stay.
+	function refresh(instance:SceneInstance):Void {
+		var scene = instance.scene;
+		var byKey = new Map<String, Int>();
+		for (k in 0...instance.keys.length)
+			if (world.alive(cast instance.entities[k]))
+				byKey.set(instance.keys[k], k);
+		var old:Array<Int> = [];
+		map.resize(0);
+		for (k in 0...scene.count) {
+			var o = byKey.get(scene.keys[k]);
+			if (o != null) {
+				byKey.remove(scene.keys[k]);
+				old.push(o);
+				map.push(instance.entities[o]);
+			} else {
+				var e = world.reserve();
+				world.place(e, world.empty);
+				old.push(-1);
+				map.push(cast e);
+			}
+		}
+		var tree = links();
+		for (o in byKey)
+			tree.despawn(cast instance.entities[o], false);
+		// Entities whose parent in the scene changes leave their parent first, so that no step makes a cycle.
+		for (k in 0...scene.count) {
+			var o = old[k];
+			if (o < 0 || instance.parents[o] < 0)
+				continue;
+			var was:Entity = cast instance.entities[instance.parents[o]];
+			var now:Entity = scene.parents[k] < 0 ? Entity.NONE : cast map[scene.parents[k]];
+			if (was != now)
+				tree.removeParent(cast map[k]);
+		}
+		for (k in 0...scene.count) {
+			var e:Entity = cast map[k];
+			var o = old[k];
+			if (o >= 0) {
+				var p = instance.starts[o];
+				while (p < instance.starts[o + 1]) {
+					var id = instance.parts[p];
+					if (!gives(scene, k, id))
+						world.remove(e, id);
+					p += 2;
+				}
+			}
+			var p = scene.starts[k];
+			while (p < scene.starts[k + 1]) {
+				var id = scene.parts[p];
+				world.add(e, id, scene.columns[id], scene.parts[p + 1]);
+				world.tableOfEntity(e).column(id).adopt(world.rowOfEntity(e), map);
+				p += 2;
+			}
+		}
+		for (k in 0...scene.count)
+			if (scene.parents[k] >= 0 && tree.parentOf(cast map[k]) != cast map[scene.parents[k]])
+				tree.setParent(cast map[k], cast map[scene.parents[k]]);
+		instance.update(map.copy());
+	}
+
+	static function gives(scene:Scene, index:Int, id:Int):Bool {
+		var p = scene.starts[index];
+		while (p < scene.starts[index + 1]) {
+			if (scene.parts[p] == id)
+				return true;
+			p += 2;
+		}
+		return false;
+	}
+	#end
+
 	// Drops the commands and their staged values.
 	function reset():Void {
 		ops.resize(0);
+		scenes.resize(0);
 		for (column in staging)
 			if (column != null)
 				column.clear();

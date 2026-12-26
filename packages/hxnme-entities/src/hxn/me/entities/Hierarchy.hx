@@ -48,6 +48,10 @@ class Hierarchy {
 		}
 	}
 
+	/** Returns the parent of `child`, or `Entity.NONE` if it is a root. **/
+	public function parentOf(child:Entity):Entity
+		return parents.contains(child) ? parents.get(child).parent.entity : Entity.NONE;
+
 	/** Takes the parent from `child`, so that it is a root. **/
 	public function removeParent(child:Entity):Void {
 		if (world.alive(child))

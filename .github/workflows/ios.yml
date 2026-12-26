@@ -77,6 +77,18 @@ jobs:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-entities/tests/hierarchy
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/scenes
+        uses: ./.github/actions/ios-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-entities/tests/scenes
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/scene-assets
+        uses: ./.github/actions/ios-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-entities/tests/scene-assets
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/ios-check
         with:

@@ -1,0 +1,6 @@
+{"entities": [
+	{"id": "left", "scene": "crate.json", "components": {"Position": {"x": -4, "y": 0}, "Label": {"text": "left crate"}}},
+	{"id": "right", "scene": "crate.json", "components": {"Position": {"x": 4, "y": 0}, "Label": {"text": "right crate"}, "Hp": {"points": 9}}, "children": [
+		{"components": {"Label": {"text": "sticker"}, "Target": {"entity": "left"}}}
+	]}
+]}

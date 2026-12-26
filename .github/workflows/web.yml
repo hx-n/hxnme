@@ -69,6 +69,18 @@ jobs:
           directory: packages/hxnme-entities/tests/hierarchy
           threads: ${{ matrix.threads }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/scenes
+        uses: ./.github/actions/web-check
+        with:
+          directory: packages/hxnme-entities/tests/scenes
+          threads: ${{ matrix.threads }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/scene-assets
+        uses: ./.github/actions/web-check
+        with:
+          directory: packages/hxnme-entities/tests/scene-assets
+          threads: ${{ matrix.threads }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/web-check
         with:

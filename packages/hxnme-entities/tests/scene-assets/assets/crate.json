@@ -1,0 +1,5 @@
+{"entities": [
+	{"id": "box", "components": {"Crate": {}, "Label": {"text": "crate"}, "Target": {"entity": "lid"}, "Position": {"x": 0, "y": 0}}, "children": [
+		{"id": "lid", "components": {"Position": {"x": 0, "y": 1}, "Hp": {"points": 2}}}
+	]}
+]}

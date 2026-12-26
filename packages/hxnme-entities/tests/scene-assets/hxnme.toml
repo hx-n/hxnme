@@ -1,0 +1,6 @@
+# The entities plugin of this checkout. The check loads its scenes from assets/ on the headless host.
+plugins = ["../.."]
+
+[app]
+id = "hxnme-scene-assets-check"
+rate = 120

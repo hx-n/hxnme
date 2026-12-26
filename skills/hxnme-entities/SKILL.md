@@ -1,6 +1,6 @@
 ---
 name: hxnme-entities
-description: Store entities and components in an hxnme app with the hxnme-entities haxelib (package `hxn.me.entities`), the ECS plugin of the hxn media engine, on HashLink, Ash, hxcpp and CPPIA. Use when an app declares components, iterates entities with Query, spawns, despawns, adds or removes components with Commands, or when changing the plugin itself.
+description: Store entities and components in an hxnme app with the hxnme-entities haxelib (package `hxn.me.entities`), the ECS plugin of the hxn media engine, on HashLink, Ash, hxcpp and CPPIA. Use when an app declares components, iterates entities with Query, spawns, despawns, adds or removes components with Commands, spawns, saves or reloads scenes and prefabs, or when changing the plugin itself.
 ---
 
 # hxnme-entities
@@ -85,6 +85,26 @@ stack, with no allocation. Order render systems with
 `after = hxn.me.entities.TransformSystems`. Compute in `Float` locals and
 store into the `Single` fields, as the system does.
 
+## Scenes
+
+`Scene` holds entities read from JSON: `{"entities": [{"id", "components",
+"children", "scene"}]}`, all four optional. `components` maps each component
+name (the typedef name, `@:component("Name")`, or the full path when two
+share a name) to its value. `id` names an entity for `Entity` fields of
+other entities. `scene` copies another scene with one root (a prefab), and
+`components` replace or add to the root's. Scene fields: `Float`, `Single`,
+`Int`, `UInt`, `Bool`, `String`, `Entity` and arrays of these. Mark other
+fields `@:transient @:optional`. Never give `Parent` or `Children`: they
+come from `children`.
+
+Load scenes as `AssetRef<Scene>` and declare every scene that another uses.
+`commands.spawnScene(scene)` copies the rows (no parsing) and returns the
+first root. `Scene.write(world, ?roots)` saves entities as JSON, and
+`Scene.read(text)` reads a scene that uses no other. Under `hxn me dev`, or
+with `-D hxnme_scene_reload`, spawned entities follow scene changes in
+`Begin`, matched by id, else by their place in the file. Components that
+systems added stay.
+
 ## World
 
 `Res<World>` has `count` and `alive(entity)`. Entities with the same set of
@@ -98,6 +118,8 @@ entities. `Entity` packs a 22-bit index and a 10-bit generation in an
 ```
 cd tests/entities && hxn check hl cpp cppia app.hxml --vm ash
 cd tests/hierarchy && hxn check hl cpp cppia app.hxml --vm ash
+cd tests/scenes && hxn check hl cpp cppia app.hxml --vm ash
+cd tests/scene-assets && hxn check hl cpp cppia app.hxml --vm ash
 cd tests && haxe entity-errors.hxml
 ```
 

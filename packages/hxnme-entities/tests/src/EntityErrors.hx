@@ -20,6 +20,8 @@ class EntityErrors {
 		@:component typedef Entity = {id:Int}
 		@:component typedef Defaulted = {@:default(2) var speed:Float;}
 		@:component @:requires(Comps.Position) typedef Needy = {}
+		@:component typedef Volatile = {@:transient var seen:Int;}
+		@:component(3) typedef Numbered = {}
 		class Holder {
 			public var entity = hxn.me.entities.Entity.NONE;
 			public function new() {}
@@ -98,6 +100,12 @@ class EntityErrors {
 				q.get(e.entity).x;
 			}
 		", "has no field x");
+		expect("a transient field is not optional", "
+			@:system(Update) static function a(q:Query<Volatile>) {}
+		", "Comps.Volatile.seen has @:transient without @:optional: scenes leave the field out, so it needs a default");
+		expect("a component's scene name is not a string", "
+			@:system(Update) static function a(q:Query<Numbered>) {}
+		", "@:component takes the name of the component in scenes, such as @:component(\"Position\")");
 		expect("a command takes a value in place of a type", "
 			@:system(Update) static function a(c:Commands) {
 				c.remove(c.spawn(Frozen), 42);
@@ -124,7 +132,7 @@ class EntityErrors {
 			File.saveContent(file, source);
 		}
 		var args = [
-			"-lib", "hxn", "-cp", "../../hxnme/src", "-cp", "../src", "--macro", "hxn.me.macro.Registry.add('hxnme-entities')", "-cp", dir, "-main", "Main", "-hl",
+			"-lib", "hxn", "-lib", "hxn-assets", "-cp", "../../hxnme/src", "-cp", "../src", "--macro", "hxn.me.macro.Registry.add('hxnme-entities')", "-cp", dir, "-main", "Main", "-hl",
 			Path.join([dir, "main.hl"])
 		];
 		var process = new Process("haxe", args);
