@@ -26,6 +26,10 @@ class Commands {
 	static inline final ADD = 1;
 	static inline final REMOVE = 2;
 	static inline final DESPAWN = 3;
+	static inline final ADD_MISSING = 4;
+	static inline final SET_PARENT = 5;
+	static inline final REMOVE_PARENT = 6;
+	static inline final DESPAWN_TREE = 7;
 
 	/** The world that the commands change. **/
 	public final world:World;
@@ -33,6 +37,9 @@ class Commands {
 	// The values of the added components, one column for each component number.
 	final staging:Array<Null<Column>> = [];
 	final ops:Array<Int> = [];
+	#if !macro
+	var hierarchy:Null<Hierarchy>;
+	#end
 
 	public function new(world:World) {
 		this.world = world;
@@ -53,10 +60,34 @@ class Commands {
 	public macro function remove(self:Expr, entity:ExprOf<Entity>, component:Expr):Expr
 		return hxn.me.entities.macro.CommandMacros.remove(self, entity, component);
 
-	/** Despawns `entity`. **/
+	/** Despawns `entity`. Each of its children loses its parent, and becomes a root. **/
 	public function despawn(entity:Entity):Void {
 		ops.push(DESPAWN);
 		ops.push(cast entity);
+	}
+
+	/** Despawns `entity` and its descendants. **/
+	public function despawnTree(entity:Entity):Void {
+		ops.push(DESPAWN_TREE);
+		ops.push(cast entity);
+	}
+
+	/**
+		Makes `parent` the parent of `child`, and adds `child` at the end of
+		the `Children` of `parent`. If `child` had a parent, it leaves that
+		parent's children. Applying it throws if `child` is `parent` or one
+		of its ancestors.
+	**/
+	public function setParent(child:Entity, parent:Entity):Void {
+		ops.push(SET_PARENT);
+		ops.push(cast child);
+		ops.push(cast parent);
+	}
+
+	/** Takes the parent from `child`, so that it becomes a root. **/
+	public function removeParent(child:Entity):Void {
+		ops.push(REMOVE_PARENT);
+		ops.push(cast child);
 	}
 
 	/** Returns the column that holds the values of the added components `id`. **/
@@ -91,10 +122,25 @@ class Commands {
 		ops.push(row);
 	}
 
+	@:noCompletion public function addMissing(entity:Entity, id:Int, row:Int):Void {
+		ops.push(ADD_MISSING);
+		ops.push(cast entity);
+		ops.push(id);
+		ops.push(row);
+	}
+
 	@:noCompletion public function removeId(entity:Entity, id:Int):Void {
 		ops.push(REMOVE);
 		ops.push(cast entity);
 		ops.push(id);
+	}
+
+	#if !macro
+	// No entity has a parent until the first setParent, so the hierarchy starts then.
+	function links():Hierarchy {
+		if (hierarchy == null)
+			hierarchy = new Hierarchy(world);
+		return hierarchy;
 	}
 
 	/**
@@ -104,6 +150,16 @@ class Commands {
 	**/
 	@:hxnme.afterSystem
 	public function apply():Void {
+		try {
+			run();
+		} catch (e:haxe.Exception) {
+			reset();
+			throw e;
+		}
+		reset();
+	}
+
+	function run():Void {
 		var i = 0;
 		while (i < ops.length) {
 			var entity:Entity = cast ops[i + 1];
@@ -123,19 +179,40 @@ class Commands {
 					if (world.alive(entity))
 						world.add(entity, ops[i + 2], staging[ops[i + 2]], ops[i + 3]);
 					i += 4;
+				case ADD_MISSING:
+					var table = world.tableOfEntity(entity);
+					if (table != null && !table.has(ops[i + 2]))
+						world.add(entity, ops[i + 2], staging[ops[i + 2]], ops[i + 3]);
+					i += 4;
 				case REMOVE:
 					if (world.alive(entity))
 						world.remove(entity, ops[i + 2]);
 					i += 3;
+				case SET_PARENT:
+					links().setParent(entity, cast ops[i + 2]);
+					i += 3;
+				case REMOVE_PARENT:
+					links().removeParent(entity);
+					i += 2;
+				case DESPAWN_TREE:
+					links().despawn(entity, true);
+					i += 2;
 				case _:
-					if (world.alive(entity))
+					if (hierarchy != null)
+						hierarchy.despawn(entity, false);
+					else if (world.alive(entity))
 						world.despawn(entity);
 					i += 2;
 			}
 		}
+	}
+
+	// Drops the commands and their staged values.
+	function reset():Void {
 		ops.resize(0);
 		for (column in staging)
 			if (column != null)
 				column.clear();
 	}
+	#end
 }

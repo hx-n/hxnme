@@ -110,6 +110,16 @@ class Queries {
 			/** Returns the iterator of a `for` loop over the entities. **/
 			public inline function iterator():$iterType
 				return $makeIter;
+
+			/**
+				Returns the item of `entity`, with the same fields as an item of
+				the loop. It throws if the query does not match the entity.
+			**/
+			public inline function get(entity:hxn.me.entities.Entity):$itemType {
+				var iterator = $makeIter;
+				iterator.at(entity);
+				return cast iterator;
+			}
 		};
 		query.name = name;
 		query.pack = pack;
@@ -171,6 +181,15 @@ class Queries {
 
 			public inline function next():$itemType
 				return cast this;
+
+			// Puts the iterator at the row of `entity`.
+			public inline function at(entity:hxn.me.entities.Entity):Void {
+				table = query.world.tableOfEntity(entity);
+				if (table == null || !query.matches(table))
+					throw "the query does not match the entity " + entity.toString();
+				row = query.world.rowOfEntity(entity);
+				$b{loads};
+			}
 		};
 		iter.name = iterName;
 		iter.pack = pack;

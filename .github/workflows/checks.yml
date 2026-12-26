@@ -61,6 +61,12 @@ jobs:
           directory: packages/hxnme-entities/tests/entities
           runtime: ${{ inputs.runtime }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/hierarchy
+        uses: ./.github/actions/check
+        with:
+          directory: packages/hxnme-entities/tests/hierarchy
+          runtime: ${{ inputs.runtime }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/check
         with:

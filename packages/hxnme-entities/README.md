@@ -29,6 +29,24 @@ GPU and Rust libraries read the buffer without a copy. Each field of another typ
 an array. Components without fields, such as `Frozen`, only mark the
 entities that have them.
 
+Each field with `@:optional` can be left out of a component value. It then
+gets the value of its `@:default`, or else 0, false or null. Optional
+fields of type `Float`, `Single`, `Int`, `UInt` and `Bool` are stored
+without `Null`:
+
+```haxe
+@:component typedef Speed = {
+	@:optional @:default(2.5) var value:Float;
+	@:optional var boost:Int;
+}
+```
+
+`@:requires` on a component lists the components that an entity gets with
+it, by their full paths. When a command spawns an entity with the component,
+or adds the component, the entity also gets each listed component that it
+does not have, with its defaults. Each field of a listed component must be
+optional. `Transform` requires `GlobalTransform` in this way.
+
 ## Queries
 
 Systems take `Query<...>` with the components that they use. The examples
@@ -72,7 +90,17 @@ loops, over the tables of the world and over their rows, and allocates
 nothing.
 
 Each query also has `count()`, the number of entities that it matches, and
-`contains(entity)`.
+`contains(entity)`. `get(entity)` returns the item of one entity, with the
+same fields as an item of the loop. It throws if the query does not match
+the entity, so check with `contains` first when the entity can be missing:
+
+```haxe
+if (targets.contains(e.target.entity))
+	targets.get(e.target.entity).position.x;
+```
+
+Like the loop, `get` allocates nothing, as long as the item stays in the
+function that calls `get`.
 
 The schedule records the components that each system reads and writes.
 With `-D hxnme_dump`, the compiler writes the generated schedule to a file,
@@ -123,6 +151,59 @@ world yet. Later commands of the same system can use its `Entity`, as the
 `add` and `remove` above do, because they apply after the spawn. Commands for an entity that is no longer in the world do
 nothing.
 
+## Hierarchy
+
+Entities can have a parent. `Parent` holds the parent of an entity, and
+`Children` holds the children of an entity, in the order that they got
+their parent. Commands change both, and keep them in step:
+
+| Method | Does |
+|---|---|
+| `setParent(child, parent)` | Makes `parent` the parent of `child`. If `child` had a parent, it leaves that parent's children. |
+| `removeParent(child)` | Takes the parent from `child`, so that it becomes a root. |
+| `despawn(entity)` | Despawns the entity. Each of its children loses its parent and becomes a root. |
+| `despawnTree(entity)` | Despawns the entity and its descendants. |
+
+Applying `setParent` throws if the parent is the child or one of its
+descendants. `spawn`, `add` and `remove` do not take `Parent` or
+`Children`. Read them with queries, such as `Query<Children>`, and look up
+the parent or a child with `get`.
+
+## Transforms
+
+`Transform` places an entity relative to its parent, or to the world if it
+has no parent. It has a position (`x`, `y`, `z`), a rotation as a unit
+quaternion (`qx`, `qy`, `qz`, `qw`) and a scale (`sx`, `sy`, `sz`). Each
+field is optional, and the default is no move, no rotation and a scale of
+1. For a 2D rotation by `angle` radians, set `qz` to `Math.sin(angle / 2)`
+and `qw` to `Math.cos(angle / 2)`:
+
+```haxe
+var ship = commands.spawn(Transform({x: 100, y: 50}));
+var turret = commands.spawn(Transform({x: 10, qz: Math.sin(angle / 2), qw: Math.cos(angle / 2)}));
+commands.setParent(turret, ship);
+```
+
+Each entity that gets a `Transform` also gets a `GlobalTransform`. It places
+the entity in the world, as an affine matrix of three columns, `xx` to
+`zz`, and a translation, `tx`, `ty` and `tz`. The fields are `Single`, so
+the GPU reads the columns as they are.
+
+The plugin's system `hxn.me.entities.TransformSystems.propagate` sets each
+`GlobalTransform` at the start of `Render`, after the app's `Update`
+systems move the entities. It sets each root first, then the descendants of
+each root, so a parent is set before its children. Each entity without a
+`Transform` passes the `GlobalTransform` of its parent on to its children.
+Systems that read `GlobalTransform` in `Render` run after it:
+
+```haxe
+@:system(Render, after = hxn.me.entities.TransformSystems)
+static function draw(placed:Query<Sprite, GlobalTransform>) {}
+```
+
+The system computes the matrices on the CPU, because each one depends on
+the one of its parent.
+
 ## Entities and the world
 
 `Entity` identifies one entity. It holds an index and a generation. When an
@@ -156,7 +237,11 @@ Each of these is a compile error:
 - A command gives a component with fields no value, or gives a component
   without fields a value.
 - A spawned entity gets a component more than once.
-- A component value lacks a field.
+- A component value lacks a field that is not optional, or has a field
+  that the component does not have.
+- A field has `@:default` without `@:optional`.
+- A component requires a component with a field that is not optional.
+- A command spawns, adds or removes `Parent` or `Children`.
 
 ## Checks
 
@@ -164,5 +249,6 @@ In the directory of this package:
 
 ```
 cd tests/entities && hxn check hl cpp cppia app.hxml --vm ash
+cd tests/hierarchy && hxn check hl cpp cppia app.hxml --vm ash
 cd tests && haxe entity-errors.hxml
 ```

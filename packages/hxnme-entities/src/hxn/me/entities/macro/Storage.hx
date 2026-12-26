@@ -13,9 +13,16 @@ typedef ComponentField = {
 
 	/** The hxn typed buffer that stores the field, or null for an array. **/
 	var buffer:Null<ComplexType>;
+
+	/**
+		The value of the field when a component value leaves it out, or null
+		if the value must give it. Each field with `@:optional` has one: the
+		value of its `@:default`, or else 0, false or null.
+	**/
+	var fallback:Null<Expr>;
 }
 
-/** A component type, and the column class that stores it. **/
+/** One component type, and the column class that stores it. **/
 typedef Component = {
 	/** The path of the typedef, such as `game.Position`. **/
 	var path:String;
@@ -30,6 +37,9 @@ typedef Component = {
 
 	/** The path of the generated column class. **/
 	var column:TypePath;
+
+	/** The components that an entity gets with this one, from `@:requires`. **/
+	var requires:Array<Type>;
 
 	var pos:Position;
 }
@@ -84,12 +94,43 @@ class Storage {
 			path: path,
 			name: def.name,
 			type: TPath({pack: module, name: moduleName, sub: moduleName == def.name ? null : def.name}),
-			fields: [for (f in fields) {name: f.name, type: Context.toComplexType(f.type), buffer: buffer(f.type)}],
+			fields: [for (f in fields) field(f, path)],
 			column: {pack: PACK.split("."), name: "Column_" + StringTools.replace(path, ".", "_")},
+			requires: [for (entry in def.meta.extract(":requires")) for (param in entry.params) Context.resolveType(typePath(param), param.pos)],
 			pos: def.pos,
 		};
 		define(component);
 		return component;
+	}
+
+	// Reads one field. An optional field of a basic type is stored without `Null`.
+	static function field(f:ClassField, path:String):ComponentField {
+		var type = f.type;
+		var optional = f.meta.has(":optional");
+		if (optional)
+			switch type {
+				case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]) if (zero(inner) != null):
+					type = inner;
+				case _:
+			}
+		var defaults = f.meta.extract(":default");
+		if (defaults.length > 0 && !optional)
+			Context.error('${path}.${f.name} has @:default without @:optional: a field with a default is optional', defaults[0].pos);
+		if (defaults.length > 0 && defaults[0].params.length != 1)
+			Context.error('@:default takes one value', defaults[0].pos);
+		var fallback = !optional ? null : defaults.length > 0 ? defaults[0].params[0] : zero(type);
+		if (optional && fallback == null)
+			fallback = macro null;
+		return {name: f.name, type: Context.toComplexType(type), buffer: buffer(type), fallback: fallback};
+	}
+
+	// Returns the zero value of a basic type, or null for any other type.
+	static function zero(type:Type):Null<Expr> {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => {pack: [], name: "Float" | "Single" | "Int" | "UInt"}, []): macro 0;
+			case TAbstract(_.get() => {pack: [], name: "Bool"}, []): macro false;
+			case _: null;
+		}
 	}
 
 	// Returns the typed buffer for a field of type `type`, or null if the field needs an array.
@@ -101,6 +142,41 @@ class Storage {
 			case TAbstract(_.get() => {pack: [], name: "UInt"}, []): macro :hxn.UInt32Buffer;
 			case _: null;
 		}
+	}
+
+	/** Builds `ColumnOf<T>`: the column class of the component `T`. **/
+	public static function buildColumn():ComplexType {
+		var pos = Context.currentPos();
+		return switch resolve(Context.getLocalType()) {
+			case TInst(_, [t]): TPath(component(t, pos).column);
+			case _: Context.error("ColumnOf takes one component", pos);
+		}
+	}
+
+	/** Returns the type path that a dotted name such as `game.Position` refers to. **/
+	public static function typePath(expr:Expr):ComplexType {
+		var parts = [];
+		function walk(e:Expr)
+			switch e.expr {
+				case EConst(CIdent(name)):
+					parts.unshift(name);
+				case EField(owner, name):
+					parts.unshift(name);
+					walk(owner);
+				case _:
+					Context.error("write a component type here, such as Position", e.pos);
+			}
+		walk(expr);
+		var name = parts.pop();
+		// A capitalized part before the name is a module, as in `game.Components.Position`.
+		if (parts.length > 0) {
+			var last = parts[parts.length - 1];
+			if (last.charAt(0) == last.charAt(0).toUpperCase() && last.charAt(0) != "_") {
+				var module = parts.pop();
+				return TPath({pack: parts, name: module, sub: name});
+			}
+		}
+		return TPath({pack: parts, name: name});
 	}
 
 	/** Returns the expression that gives the number of `component`. **/

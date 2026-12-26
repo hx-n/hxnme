@@ -18,6 +18,12 @@ class EntityErrors {
 		@:component typedef Number = Int
 		@:component typedef Box<T> = {value:T}
 		@:component typedef Entity = {id:Int}
+		@:component typedef Defaulted = {@:default(2) var speed:Float;}
+		@:component @:requires(Comps.Position) typedef Needy = {}
+		class Holder {
+			public var entity = hxn.me.entities.Entity.NONE;
+			public function new() {}
+		}
 	";
 
 	static function main() {
@@ -68,7 +74,30 @@ class EntityErrors {
 			@:system(Update) static function a(c:Commands) {
 				c.spawn(Position({x: 0}));
 			}
-		", "requires field y");
+		", "the value of Comps.Position lacks the field y");
+		expect("a value has a field that the component lacks", "
+			@:system(Update) static function a(c:Commands) {
+				c.spawn(Position({x: 0, y: 0, z: 0}));
+			}
+		", "Comps.Position has no field z");
+		expect("a command adds a parent directly", "
+			@:system(Update) static function a(c:Commands) {
+				c.add(c.spawn(Frozen), Parent({entity: Entity.NONE}));
+			}
+		", "hxn.me.entities.Parent changes only through commands.setParent and commands.removeParent");
+		expect("a default is on a field that is not optional", "
+			@:system(Update) static function a(q:Query<Defaulted>) {}
+		", "Comps.Defaulted.speed has @:default without @:optional: a field with a default is optional");
+		expect("a component requires one with required fields", "
+			@:system(Update) static function a(c:Commands) {
+				c.spawn(Needy);
+			}
+		", "Comps.Needy requires Comps.Position, whose fields must all be optional");
+		expect("a lookup reads the wrong field", "
+			@:system(Update) static function a(q:Query<Position>, e:hxn.me.Res<Holder>) {
+				q.get(e.entity).x;
+			}
+		", "has no field x");
 		expect("a command takes a value in place of a type", "
 			@:system(Update) static function a(c:Commands) {
 				c.remove(c.spawn(Frozen), 42);
@@ -95,7 +124,7 @@ class EntityErrors {
 			File.saveContent(file, source);
 		}
 		var args = [
-			"-cp", "../../hxnme/src", "-cp", "../src", "--macro", "hxn.me.macro.Registry.add('hxnme-entities')", "-cp", dir, "-main", "Main", "-hl",
+			"-lib", "hxn", "-cp", "../../hxnme/src", "-cp", "../src", "--macro", "hxn.me.macro.Registry.add('hxnme-entities')", "-cp", dir, "-main", "Main", "-hl",
 			Path.join([dir, "main.hl"])
 		];
 		var process = new Process("haxe", args);

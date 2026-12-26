@@ -63,6 +63,12 @@ jobs:
           directory: packages/hxnme-entities/tests/entities
           threads: ${{ matrix.threads }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-entities/tests/hierarchy
+        uses: ./.github/actions/web-check
+        with:
+          directory: packages/hxnme-entities/tests/hierarchy
+          threads: ${{ matrix.threads }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/web-check
         with:

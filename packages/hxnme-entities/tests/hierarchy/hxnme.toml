@@ -1,0 +1,2 @@
+# The entities plugin of this checkout.
+plugins = ["../.."]
