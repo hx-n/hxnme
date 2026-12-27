@@ -1,20 +1,26 @@
 # Knowledge graph
 
-Build an hxnme app to get `hxnme-graph.json` alongside the compiled
-program. The file is a snapshot of the app's plugins, phases, systems
-and resources. Use it to find a system's source location, trace its
-ordering constraints, or see which plugin adds it. Plugins can extend
-the graph with their own nodes, including the components and queries
-from [hxnme-entities](../../hxnme-entities/README.md).
+The knowledge graph is a queryable model of how an hxnme app is put
+together. Plugins, systems, phases and resources are nodes. Edges record
+which plugin adds a system, which phase it runs in, what it runs after,
+and which resources it reads or writes.
 
-The generated schedule runs independently of the graph. The file uses
-the batch format for seeding a `KnowledgeGraph` in
-[hxn-graphdb](https://github.com/hx-n/hxn-graphdb).
+With hxnme-entities, the graph also includes components and the queries
+that access them. If you are changing `Position`, you can follow the
+graph from that component to every system that declares write access.
+From there you can find each writer's source location and its place in
+the schedule. [hxnme-entities](../../hxnme-entities/README.md)
 
-At runtime, the optional graph plugin loads the seed and can capture
-live entities and their component facts. Gameplay code can query app
-structure, lore and captured state with Cypher. See the
-[hxnme-kg guide](../../hxnme-kg/README.md) for runtime setup.
+The compiler exports this model as the graph seed,
+`hxnme-graph.json`. Developers and coding agents can inspect it without
+starting the app. The engine still runs systems from the generated
+schedule, and the ECS world owns the live entity state.
+
+Apps that enable hxnme-kg can load the seed at startup and add snapshots
+of live entities. Those snapshots link entities to their components and
+parents, and include values from fields marked `@:fact` on
+`@:knowledge` components. Gameplay code can query those snapshots
+alongside authored data such as lore. [hxnme-kg guide](../../hxnme-kg/README.md)
 
 ## Queries from the command line
 
@@ -37,8 +43,9 @@ hxn me graph "MATCH (s:System)-[:System__QUERIES__Query]->(:Query)-[:Query__WRIT
 
 The default path is next to the compiled output, for example
 `bin/app/hl/hxnme-graph.json`. Override it with `-D hxnme_graph=<path>`.
-The file contains a JSON array of batches with namespace `hxnme` and
-source `compiler`. Each batch contains up to 256 nodes.
+The file contains a JSON array of batches that seed a `KnowledgeGraph`.
+The batches use namespace `hxnme` and source `compiler`, with up to 256
+nodes per batch. [hxn-graphdb](https://github.com/hx-n/hxn-graphdb)
 
 Paths are relative to the directory containing `hxnme.toml`, or to the
 compiler's working directory if the app has no project file. Paths
