@@ -1,0 +1,8 @@
+# The entities and knowledge graph plugins of this checkout.
+plugins = ["../../../hxnme-entities", "../.."]
+
+[app]
+rate = 120
+
+[kg]
+namespace = "check"

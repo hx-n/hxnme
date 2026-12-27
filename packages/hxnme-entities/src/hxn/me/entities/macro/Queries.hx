@@ -34,6 +34,7 @@ class Queries {
 		var with:Array<Component> = [];
 		var without:Array<Component> = [];
 		var names = [];
+		var readable = [];
 		var seen = [];
 		for (param in params) {
 			var wrapper = null;
@@ -49,6 +50,7 @@ class Queries {
 				Context.error('Query takes ${c.path} more than once', pos);
 			seen.push(c.path);
 			names.push((wrapper == null ? "" : wrapper + "_") + StringTools.replace(c.path, ".", "_"));
+			readable.push(wrapper == null ? c.path : '$wrapper<${c.path}>');
 			switch wrapper {
 				case "With":
 					with.push(c);
@@ -69,12 +71,12 @@ class Queries {
 		try {
 			Context.getType(PACK + "." + name);
 		} catch (_:Dynamic) {
-			define(name, reads, with, without, pos);
+			define(name, 'Query<${readable.join(", ")}>', reads, with, without, pos);
 		}
 		return TPath(path);
 	}
 
-	static function define(name:String, reads:Array<Read>, with:Array<Component>, without:Array<Component>, pos:Position) {
+	static function define(name:String, id:String, reads:Array<Read>, with:Array<Component>, without:Array<Component>, pos:Position) {
 		var pack = PACK.split(".");
 		var queryType:ComplexType = TPath({pack: pack, name: name});
 		var iterName = name + "_Iterator";
@@ -130,6 +132,36 @@ class Queries {
 			query.meta.push({name: ":hxnme.reads", params: readNames, pos: pos});
 		if (writeNames.length > 0)
 			query.meta.push({name: ":hxnme.writes", params: writeNames, pos: pos});
+		// The knowledge graph seed describes the query as a node, and each system that takes it
+		// gets an edge to that node.
+		query.meta.push({name: hxn.me.macro.Graph.EDGE, params: [macro "QUERIES", macro "Query", macro $v{id}], pos: pos});
+		query.meta.push(hxn.me.macro.Graph.entry({
+			schemas: [
+				{
+					name: "Query",
+					facts: [],
+					relations: [
+						hxn.me.macro.Graph.relation("READS", "Component"),
+						hxn.me.macro.Graph.relation("WRITES", "Component"),
+						hxn.me.macro.Graph.relation("WITH", "Component"),
+						hxn.me.macro.Graph.relation("WITHOUT", "Component")
+					]
+				}
+			],
+			nodes: [
+				{
+					schema: "Query",
+					id: id,
+					facts: {},
+					links: {
+						READS: [for (r in reads) if (!r.write) r.component.path],
+						WRITES: [for (r in reads) if (r.write) r.component.path],
+						WITH: [for (c in with) c.path],
+						WITHOUT: [for (c in without) c.path]
+					}
+				}
+			]
+		}, pos));
 		types.push(query);
 
 		// The iterator walks the rows of each table, and holds the columns of the current table.

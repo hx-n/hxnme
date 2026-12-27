@@ -22,6 +22,11 @@ class EntityErrors {
 		@:component @:requires(Comps.Position) typedef Needy = {}
 		@:component typedef Volatile = {@:transient var seen:Int;}
 		@:component(3) typedef Numbered = {}
+		@:component typedef Unmarked = {@:fact var points:Int;}
+		@:knowledge @:component typedef Factless = {var points:Int;}
+		@:knowledge @:component typedef Nested = {@:fact var grid:Array<Array<Int>>;}
+		@:knowledge @:component typedef Clashing = {@:fact(\"id\") var points:Int;}
+		@:knowledge @:component typedef Spaced = {@:fact(\"hit points\") var points:Int;}
 		class Holder {
 			public var entity = hxn.me.entities.Entity.NONE;
 			public function new() {}
@@ -106,6 +111,21 @@ class EntityErrors {
 		expect("a component's scene name is not a string", "
 			@:system(Update) static function a(q:Query<Numbered>) {}
 		", "@:component takes the name of the component in scenes, such as @:component(\"Position\")");
+		expect("a fact is in a component without @:knowledge", "
+			@:system(Update) static function a(q:Query<Unmarked>) {}
+		", "Comps.Unmarked.points has @:fact, and Comps.Unmarked has no @:knowledge");
+		expect("a component with @:knowledge has no fact", "
+			@:system(Update) static function a(q:Query<Factless>) {}
+		", "Comps.Factless has @:knowledge, and none of its fields has @:fact");
+		expect("a fact cannot hold the type of its field", "
+			@:system(Update) static function a(q:Query<Nested>) {}
+		", "Comps.Nested.grid has the type Array<Array<Int>>, which a fact cannot hold");
+		expect("a fact is called id", "
+			@:system(Update) static function a(q:Query<Clashing>) {}
+		", "`id` is not a fact name: each entity node has the identity `id`");
+		expect("a fact name has a space", "
+			@:system(Update) static function a(q:Query<Spaced>) {}
+		", "`hit points` is not a fact name");
 		expect("a command takes a value in place of a type", "
 			@:system(Update) static function a(c:Commands) {
 				c.remove(c.spawn(Frozen), 42);

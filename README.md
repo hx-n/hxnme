@@ -48,6 +48,10 @@ The guides describe how to build an hxnme app in depth:
   loading and releasing.
 - [Entities](packages/hxnme-entities/README.md): components, queries and
   commands of the entities plugin.
+- [Knowledge graph](packages/hxnme/docs/knowledge-graph.md): the seed of
+  the app's structure that the compiler writes, and
+  [hxnme-kg](packages/hxnme-kg/README.md), which keeps the app's entities
+  in the same graph for gameplay and agents.
 
 ## Platforms
 

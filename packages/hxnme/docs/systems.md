@@ -71,7 +71,9 @@ system of its phase one time, with a direct call. The order obeys every
 plugins come first, in the order that the plugins start. The systems of the
 app come next, in the order that the app passes their classes. The dump also
 shows this class, with the reads, the writes and the description of each
-system.
+system. The kernel also writes them to the app's
+[knowledge graph seed](knowledge-graph.md), with the source file and line
+of each system.
 
 Each of these is a compile error that points at the annotation:
 

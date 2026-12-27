@@ -29,7 +29,7 @@ import sys.io.Process;
 	For each haxelib that hxnme.toml brings in, this hook runs that haxelib's
 	hook for the same phase, and also returns what that hook returns, such as
 	the browser agent of hxn-window as a file for the web page. The commands
-	are `NewCommand` and `DevCommand`.
+	are `NewCommand`, `DevCommand` and `GraphCommand`.
 **/
 class Tool {
 	// Holds the target triple, such as `aarch64-apple-darwin`, or "" when the
@@ -49,7 +49,7 @@ class Tool {
 	// The command classes are built by a macro, which cannot run when a macro types this class.
 	#if !macro
 	static function main()
-		hxn.cli.Plugin.main(new Cli("hxn me", "Creates hxnme apps, and runs them with hot reload.", [new NewCommand(), new DevCommand()]), hook);
+		hxn.cli.Plugin.main(new Cli("hxn me", "Creates hxnme apps, runs them with hot reload, and queries their knowledge graph.", [new NewCommand(), new DevCommand(), new GraphCommand()]), hook);
 	#end
 
 	static function hook(phase:String, request:Dynamic):Reply {
@@ -374,7 +374,7 @@ class Tool {
 	}
 
 	// Returns the directory of the haxelib `name`, or null when haxelib does not have it.
-	@:allow(hxn.me.cli.Dev) static function find(name:String):Null<String> {
+	@:allow(hxn.me.cli.Dev) @:allow(hxn.me.cli.GraphCommand) static function find(name:String):Null<String> {
 		var process = new Process("haxelib", ["libpath", name]);
 		var out = StringTools.trim(process.stdout.readAll().toString());
 		var code = process.exitCode();

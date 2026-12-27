@@ -276,6 +276,32 @@ entity and one column per component. Adding or removing a component moves
 the entity's row to another table. Queries walk table by table, so the
 order can change when an entity moves.
 
+## Knowledge graph
+
+When you compile your app, the plugin adds each component and query to the
+app's [knowledge graph seed](../hxnme/docs/knowledge-graph.md), and each
+system that takes a query gets a `QUERIES` edge to it. AI agents can then
+ask which systems write `Position`.
+
+With [hxnme-kg](../hxnme-kg/README.md), your entities go into the graph
+too. To make a component's fields facts of each entity, mark the component
+with `@:knowledge` and the fields with `@:fact`. Gameplay code can then
+query them, such as the entities with low health.
+
+```haxe
+@:knowledge @:component typedef Health = {
+	@:fact var points:Float;
+	@:fact("label") var name:String;
+	var regen:Int;
+}
+```
+
+A fact gets its name from the component and the field, such as
+`Health_points`. Pass a name to use another one, as `label` does. Fact
+fields can be `Float`, `Single`, `Int`, `UInt`, `Bool`, `String` and
+`Entity`, or arrays of those types. An `Entity` fact holds the entity's ID,
+such as `12:0`.
+
 ## Compile errors
 
 The compiler rejects these cases.
@@ -296,6 +322,10 @@ The compiler rejects these cases.
 - A call to `spawn`, `add` or `remove` names `Parent` or `Children`.
 - A field uses `@:transient` without `@:optional`.
 - `@:component` gets an argument that is not a string.
+- A field uses `@:fact` in a component without `@:knowledge`, or a
+  component with `@:knowledge` has no `@:fact` field.
+- A `@:fact` field has a type that a fact cannot hold, or the fact name is
+  `id` or is not made of letters, digits and `_`.
 
 ## Checks
 

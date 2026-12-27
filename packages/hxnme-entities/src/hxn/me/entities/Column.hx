@@ -41,4 +41,10 @@ abstract class Column {
 		that `map` gives for its index in the scene.
 	**/
 	public abstract function adopt(row:Int, map:Array<Int>):Void;
+
+	/**
+		Sets in `out` the knowledge graph facts of `row`: the fields with
+		`@:fact` of a component with `@:knowledge`. Other components set none.
+	**/
+	public function facts(row:Int, out:haxe.DynamicAccess<Dynamic>):Void {}
 }

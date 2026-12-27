@@ -1,6 +1,6 @@
 package hxn.me.entities;
 
-private typedef Declaration = {path:String, key:String, id:() -> Int};
+private typedef Declaration = {path:String, key:String, id:() -> Int, facts:Array<String>};
 
 /**
 	`Components` gives each component type a number, from 0, when the
@@ -23,11 +23,25 @@ class Components {
 	static inline function get_count():Int
 		return names.length;
 
-	/** Lists the component `path`, which scenes call `key`. The column class of each component calls it once. **/
-	public static function declare(path:String, key:String, id:() -> Int):Void {
+	/**
+		Lists the component `path`, which scenes call `key`, with the
+		knowledge graph facts of its fields, each as `name:kind`. The column
+		class of each component calls it once.
+	**/
+	public static function declare(path:String, key:String, id:() -> Int, facts:Array<String>):Void {
 		if (declared == null)
 			declared = [];
-		declared.push({path: path, key: key, id: id});
+		declared.push({path: path, key: key, id: id, facts: facts});
+	}
+
+	/**
+		Returns the knowledge graph facts of every component of the program,
+		each as `name:kind`, such as `Health_points:float`, in name order.
+	**/
+	public static function facts():Array<String> {
+		var out = [for (d in all()) for (fact in d.facts) fact];
+		out.sort(Reflect.compare);
+		return out;
 	}
 
 	/** Gives the component `name` its number. Each generated column calls it once. **/

@@ -1,6 +1,6 @@
 ---
 name: hxnme
-description: Build apps and plugins on the hxnme haxelib (package `hxn.me`), the kernel of the hxn media engine, on HashLink, Ash, hxcpp, CPPIA and wasm. Use when an app selects hxnme plugins or sets its metadata in hxnme.toml. Use it also for an app that runs or packages through the hxn command, for a new plugin, and for changes to the kernel.
+description: Build apps and plugins on the hxnme haxelib (package `hxn.me`), the kernel of the hxn media engine, on HashLink, Ash, hxcpp, CPPIA and wasm. Use when an app selects hxnme plugins or sets its metadata in hxnme.toml. Use it also for an app that runs or packages through the hxn command, for questions about an app's systems that `hxn me graph` answers, for a new plugin, and for changes to the kernel.
 ---
 
 # hxnme
@@ -160,6 +160,32 @@ static functions can also be systems. The generated `hxn.me.Schedule` has
 directly in the resolved order. Cycles, unknown names, constraints across
 phases, ambiguous names and parameters that are not resources are compile
 errors at the annotation.
+
+## Knowledge graph
+
+Each compile writes `hxnme-graph.json` colocated with the program, such as
+`bin/app/hl/hxnme-graph.json`: a knowledge graph seed of the app's plugins,
+phases, systems, resources, components and queries, with the source file
+and line of each. Before you change systems, query it with `hxn me graph`
+(it needs the hxnme-kg haxelib) to find what writes a component, what runs
+before a phase, and which plugin adds a system:
+
+```
+hxn me graph "MATCH (s:System)-[:System__IN_PHASE__Phase]->(f:Phase) WHERE f.id = 'Update' RETURN s.id, s.position, s.file, s.line"
+hxn me graph "MATCH (s:System)-[:System__WRITES__Resource]->(r:Resource) RETURN s.id, r.id"
+hxn me graph "MATCH (s:System)-[:System__QUERIES__Query]->(:Query)-[:Query__WRITES__Component]->(c:Component) WHERE c.name = 'Position' RETURN s.id"
+hxn me graph "MATCH (p:Plugin)-[:Plugin__ADDS__System]->(s:System) RETURN p.id, s.id"
+```
+
+Edge tables are `Source__RELATION__Target`. The edges are `REQUIRES`,
+`ADDS`, `IN_PHASE`, `RUNS_AFTER`, `READS`, `WRITES` and `QUERIES`, and
+`READS`, `WRITES`, `WITH` and `WITHOUT` from a query to its components.
+`position` is the run order in a phase or the start order of plugins, so
+`ORDER BY s.position` lists systems in run order. Give each plugin and each
+system a `description`, because the graph carries it. A plugin adds nodes with `@:hxnme.graph`, and a system
+parameter type gives systems an edge with `@:hxnme.graphEdge`. The
+[knowledge graph guide](https://github.com/hx-n/hxnme/blob/main/packages/hxnme/docs/knowledge-graph.md)
+lists every node and fact.
 
 ## App loop
 

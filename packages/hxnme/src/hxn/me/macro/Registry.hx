@@ -66,6 +66,7 @@ class Registry {
 		if (kind == "android" || kind == "ios")
 			haxe.macro.Compiler.define("hxnme_mobile");
 		Context.onAfterInitMacros(generate);
+		Context.onGenerate(Graph.write);
 	}
 
 	/** Registers the plugin of the haxelib `name`. **/
@@ -219,6 +220,10 @@ class Registry {
 		var entries = classOf(name).meta.extract(DESCRIPTION);
 		return entries.length == 0 ? null : literal(entries[0].params[0]);
 	}
+
+	/** Returns the plugins of the app, in the order that they start, as their manifests specify them. **/
+	public static function plugins():Array<{name:String, plugin:String, requires:Array<String>, platforms:Array<String>, file:String}>
+		return [for (name in order) manifests.get(name)];
 
 	/** Returns the plugin classes of the app, in the order that they start. **/
 	public static function pluginClasses():Array<String>

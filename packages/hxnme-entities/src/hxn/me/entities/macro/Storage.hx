@@ -44,6 +44,9 @@ typedef ComponentField = {
 
 	/** True if scenes leave the field out, from `@:transient`. **/
 	var transient:Bool;
+
+	/** The name of the fact that holds the field in the knowledge graph, from `@:fact`, or null. **/
+	var fact:Null<String>;
 }
 
 /** One component type, and the column class that stores it. **/
@@ -131,17 +134,19 @@ class Storage {
 			name: def.name,
 			key: key,
 			type: TPath({pack: module, name: moduleName, sub: moduleName == def.name ? null : def.name}),
-			fields: [for (f in fields) field(f, path)],
+			fields: [for (f in fields) field(f, path, key, def.meta.has(":knowledge"))],
 			column: {pack: PACK.split("."), name: "Column_" + StringTools.replace(path, ".", "_")},
 			requires: [for (entry in def.meta.extract(":requires")) for (param in entry.params) Context.resolveType(typePath(param), param.pos)],
 			pos: def.pos,
 		};
+		if (def.meta.has(":knowledge") && !Lambda.exists(component.fields, f -> f.fact != null))
+			Context.error('$path has @:knowledge, and none of its fields has @:fact', def.meta.extract(":knowledge")[0].pos);
 		define(component);
 		return component;
 	}
 
 	// Reads one field. An optional field of a basic type is stored without `Null`.
-	static function field(f:ClassField, path:String):ComponentField {
+	static function field(f:ClassField, path:String, key:String, knowledge:Bool):ComponentField {
 		var type = f.type;
 		var optional = f.meta.has(":optional");
 		if (optional)
@@ -169,6 +174,22 @@ class Storage {
 				nullable = true;
 			case _:
 		}
+		var fact = null;
+		for (entry in f.meta.extract(":fact")) {
+			if (!knowledge)
+				Context.error('${path}.${f.name} has @:fact, and $path has no @:knowledge', entry.pos);
+			fact = switch entry.params {
+				case []: key + "_" + f.name;
+				case [{expr: EConst(CString(name, _))}]: name;
+				case _: Context.error("@:fact takes the name of the fact, such as @:fact(\"health\"), or nothing", entry.pos);
+			}
+			if (fact == "id")
+				Context.error('`id` is not a fact name: each entity node has the identity `id`', entry.pos);
+			if (!~/^[A-Za-z][A-Za-z0-9_]{0,63}$/.match(fact))
+				Context.error('`$fact` is not a fact name: a fact name has letters, digits and _, starts with a letter, and has 64 characters at most', entry.pos);
+			if (factKind(codec(inner)) == null)
+				Context.error('${path}.${f.name} has the type ${TypeTools.toString(type)}, which a fact cannot hold: use Float, Single, Int, UInt, Bool, String, Entity, or an array of one of them', entry.pos);
+		}
 		return {
 			name: f.name,
 			type: Context.toComplexType(type),
@@ -177,6 +198,83 @@ class Storage {
 			codec: codec(inner),
 			nullable: nullable,
 			transient: transient,
+			fact: fact,
+		};
+	}
+
+	/** Returns the kind of fact that holds a value of `codec`, or null if no fact can hold it. **/
+	public static function factKind(codec:Codec):Null<String> {
+		return switch codec {
+			case CFloat | CSingle | CUInt: "float";
+			case CInt: "int";
+			case CBool: "bool";
+			case CString | CEntity: "string";
+			case CArray(item):
+				var kind = factKind(item);
+				kind == null ? null : kind + "[]";
+			case CNone(_): null;
+		}
+	}
+
+	// Returns the path of the component typedef `t`, such as `game.Position`.
+	static function pathOf(t:Type, pos:Position):String {
+		return switch resolve(t) {
+			case TType(ref, _):
+				var def = ref.get();
+				def.module.split(".").pop() == def.name ? def.module : '${def.module}.${def.name}';
+			case _:
+				Context.error('`${TypeTools.toString(t)}` is not a component: a component is a typedef with @:component', pos);
+		}
+	}
+
+	// Returns the statement that sets the fact of the field `f` of `row` in `out`.
+	static function factField(f:ComponentField):Expr {
+		var name = f.name;
+		var fact = f.fact;
+		var value = macro this.$name[row];
+		var holdsNull = f.nullable || f.codec.match(CString | CArray(_)) || f.buffer == null;
+		function scalar(codec:Codec, v:Expr):Expr
+			return switch codec {
+				case CFloat | CSingle | CUInt: macro {
+						var __hxnme_number:Float = $v;
+						Math.isFinite(__hxnme_number) ? __hxnme_number : null;
+					};
+				case CEntity: macro {
+						var __hxnme_entity:hxn.me.entities.Entity = $v;
+						__hxnme_entity == hxn.me.entities.Entity.NONE ? null : __hxnme_entity.toString();
+					};
+				case _: v;
+			}
+		var body = switch f.codec {
+			case CArray(item):
+				switch item {
+					case CFloat | CSingle | CUInt: macro {
+							var __hxnme_list:Array<Float> = [];
+							var __hxnme_finite = true;
+							for (__hxnme_item in __hxnme_value) {
+								var __hxnme_number:Float = __hxnme_item;
+								if (!Math.isFinite(__hxnme_number))
+									__hxnme_finite = false;
+								__hxnme_list.push(__hxnme_number);
+							}
+							out.set($v{fact}, __hxnme_finite ? __hxnme_list : null);
+						};
+					case CEntity: macro out.set($v{fact}, [
+							for (__hxnme_item in __hxnme_value)
+								if (__hxnme_item != hxn.me.entities.Entity.NONE) __hxnme_item.toString()
+						]);
+					case CString: macro out.set($v{fact}, [for (__hxnme_item in __hxnme_value) if (__hxnme_item != null) __hxnme_item]);
+					case _: macro out.set($v{fact}, __hxnme_value.copy());
+				}
+			case codec:
+				var v = scalar(codec, macro __hxnme_value);
+				macro out.set($v{fact}, $v);
+		}
+		if (holdsNull)
+			body = macro if (__hxnme_value == null) out.set($v{fact}, null) else $body;
+		return macro {
+			var __hxnme_value = $value;
+			$body;
 		};
 	}
 
@@ -323,6 +421,9 @@ class Storage {
 		var args = [for (f in c.fields) macro $i{"__hxnme_" + f.name}];
 		var writes = [for (f in c.fields) if (!f.transient) writeField(c, f)];
 		var adopts = [for (f in c.fields) adoptField(f)].filter(e -> e != null);
+		var factFields = [for (f in c.fields) if (f.fact != null) f];
+		var factNames = [for (f in factFields) f.fact + ":" + factKind(f.codec)];
+		var factSets = [for (f in factFields) factField(f)];
 		// The locals of the fields are in the function's own block, so that the push sees them.
 		var readBody:Expr = {
 			expr: EBlock([macro reader.begin(value, $v{path}, FIELDS)].concat(reads).concat([macro push($a{args})])),
@@ -336,7 +437,7 @@ class Storage {
 
 			// Lists the component for scenes before any static initializer runs.
 			static function __init__()
-				hxn.me.entities.Components.declare($v{path}, $v{key}, componentId);
+				hxn.me.entities.Components.declare($v{path}, $v{key}, componentId, $v{factNames});
 
 			/** Returns the number of the component, and gives it one the first time. **/
 			public static function componentId():Int {
@@ -410,8 +511,51 @@ class Storage {
 		definition.pack = c.column.pack;
 		definition.doc = 'The rows of the component `${c.path}`. Each field of type Float, Single, Int or UInt is an hxn typed buffer, and each other field an array.';
 		definition.kind = TDClass({pack: ["hxn", "me", "entities"], name: "Column"});
+		if (factSets.length > 0)
+			definition.fields.push({
+				name: "facts",
+				access: [APublic, AOverride],
+				kind: FFun({
+					args: [{name: "row", type: macro :Int}, {name: "out", type: macro :haxe.DynamicAccess<Dynamic>}],
+					ret: macro :Void,
+					expr: macro $b{factSets}
+				}),
+				pos: pos,
+			});
 		definition.fields = definition.fields.concat(fields);
 		definition.pos = pos;
+		var place = hxn.me.macro.Graph.place(pos);
+		definition.meta = [
+			hxn.me.macro.Graph.entry({
+				schemas: [
+					{
+						name: "Component",
+						facts: [
+							hxn.me.macro.Graph.fact("name", "string"),
+							hxn.me.macro.Graph.fact("fields", "string[]"),
+							hxn.me.macro.Graph.fact("facts", "string[]"),
+							hxn.me.macro.Graph.fact("file", "string"),
+							hxn.me.macro.Graph.fact("line", "int")
+						],
+						relations: [hxn.me.macro.Graph.relation("REQUIRES", "Component")]
+					}
+				],
+				nodes: [
+					{
+						schema: "Component",
+						id: path,
+						facts: {
+							name: key,
+							fields: [for (f in c.fields) f.name + ":" + StringTools.replace(haxe.macro.ComplexTypeTools.toString(f.type), "StdTypes.", "")],
+							facts: factNames,
+							file: place.file,
+							line: place.line
+						},
+						links: {REQUIRES: [for (t in c.requires) pathOf(t, pos)]}
+					}
+				]
+			}, pos)
+		];
 		Context.defineType(definition);
 		// Each component that this one requires gets its column too, and must need no value.
 		for (t in c.requires) {

@@ -103,6 +103,12 @@ jobs:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-entities/tests/scenes
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        name: hxnme-kg/tests/kg
+        uses: ./.github/actions/android-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-kg/tests/kg
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/android-check
         with:

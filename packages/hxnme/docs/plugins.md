@@ -157,6 +157,7 @@ class Recorder {
 | `@:hxnme.parameter` | The class is a system parameter type. |
 | `@:hxnme.reads(...)`, `@:hxnme.writes(...)` | Names, such as type paths, of what systems read and write through the parameter. The schedule records them with each system, and `-D hxnme_dump` shows them. |
 | `@:hxnme.afterSystem` | On a method: the schedule calls it after each system that takes the parameter. |
+| `@:hxnme.graphEdge(relation, schema, id)` | Each system that takes the parameter gets an edge to the node `id` in the [knowledge graph seed](knowledge-graph.md#adding-nodes-from-a-plugin). |
 
 The class can come from a macro. `Query<...>` uses `@:genericBuild`, and the
 class that it generates for each set of components has this metadata. So

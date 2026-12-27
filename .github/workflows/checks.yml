@@ -79,6 +79,19 @@ jobs:
           directory: packages/hxnme-entities/tests/scene-assets
           runtime: ${{ inputs.runtime }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-kg/tests/kg
+        uses: ./.github/actions/check
+        with:
+          directory: packages/hxnme-kg/tests/kg
+          runtime: ${{ inputs.runtime }}
+      # The check above compiled the app, so its seed is under bin. The query runs on Ash.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxn me graph
+        working-directory: packages/hxnme-kg/tests/kg
+        run: |
+          hxn me graph --vm "$ASH" "MATCH (s:System)-[:System__QUERIES__Query]->(:Query)-[:Query__WRITES__Component]->(c:Component) WHERE c.name = 'Position' RETURN s.id" | tee graph.txt
+          grep -q '"Game.move"' graph.txt
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/check
         with:

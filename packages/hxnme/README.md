@@ -59,6 +59,9 @@ hxn run hl app.hxml
   that drives the frames.
 - [Assets](https://github.com/hx-n/hxnme/blob/main/packages/hxnme/docs/assets.md):
   asset classes, typed references, loading and releasing.
+- [Knowledge graph](https://github.com/hx-n/hxnme/blob/main/packages/hxnme/docs/knowledge-graph.md):
+  the seed of the app's plugins, systems and resources that the compiler
+  writes, and `hxn me graph`, which queries it.
 
 ## License
 

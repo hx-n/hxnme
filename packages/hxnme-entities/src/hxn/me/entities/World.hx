@@ -20,7 +20,8 @@ class World {
 	// long as it can before it is used again.
 	final free:Array<Int> = [];
 	var freeHead = 0;
-	final tables:Array<Table> = [];
+	/** The tables of the world, in the order that they were made. Do not change the array. **/
+	public final tables:Array<Table> = [];
 	final byKey:Map<String, Table> = [];
 	final queries:Array<QueryBase> = [];
 

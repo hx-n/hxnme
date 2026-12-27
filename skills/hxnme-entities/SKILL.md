@@ -1,6 +1,6 @@
 ---
 name: hxnme-entities
-description: Store entities and components in an hxnme app with the hxnme-entities haxelib (package `hxn.me.entities`), the ECS plugin of the hxn media engine, on HashLink, Ash, hxcpp and CPPIA. Use when an app declares components, iterates entities with Query, spawns, despawns, adds or removes components with Commands, spawns, saves or reloads scenes and prefabs, or when changing the plugin itself.
+description: Store entities and components in an hxnme app with the hxnme-entities haxelib (package `hxn.me.entities`), the ECS plugin of the hxn media engine, on HashLink, Ash, hxcpp and CPPIA. Use when an app declares components, iterates entities with Query, spawns, despawns, adds or removes components with Commands, spawns, saves or reloads scenes and prefabs, marks component fields as knowledge graph facts, or when changing the plugin itself.
 ---
 
 # hxnme-entities
@@ -104,6 +104,15 @@ first root. `Scene.write(world, ?roots)` saves entities as JSON, and
 with `-D hxnme_scene_reload`, spawned entities follow scene changes in
 `Begin`, matched by id, else by their place in the file. Components that
 systems added stay.
+
+## Knowledge graph
+
+Each component and query is a node of the app's knowledge graph seed, and
+each system gets a `QUERIES` edge to each query it takes. With hxnme-kg,
+`@:knowledge` on a component and `@:fact` or `@:fact("name")` on its fields
+make those fields facts of each `Entity` node, named `<Component>_<field>`
+by default. Facts hold `Float`, `Single`, `Int`, `UInt`, `Bool`, `String`,
+`Entity` (as its ID, such as `12:0`) and arrays of those.
 
 ## World
 

@@ -1,0 +1,30 @@
+{
+  "name": "hxnme-kg",
+  "version": "0.0.1",
+  "license": "Apache",
+  "url": "https://github.com/hx-n/hxnme",
+  "description": "A knowledge graph of an hxnme app in hxn-graphdb: its plugins, systems, components and entities, for gameplay lore and state and for AI agents",
+  "contributors": [
+    "darmie"
+  ],
+  "releasenote": "The structure of the app and its entities in an hxn-graphdb knowledge graph.",
+  "classPath": "src",
+  "dependencies": {
+    "hxnme": "",
+    "hxnme-entities": "",
+    "hxn-graphdb": ""
+  },
+  "tags": [
+    "hashlink",
+    "hxcpp",
+    "native",
+    "cppia",
+    "wasm",
+    "cross",
+    "engine",
+    "graph",
+    "knowledge",
+    "ai"
+  ],
+  "hxnme": {"plugin": "hxn.me.kg.KnowledgeGraphPlugin", "requires": ["hxnme-entities"]}
+}
