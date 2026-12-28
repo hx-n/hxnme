@@ -95,6 +95,12 @@ jobs:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-kg/tests/kg
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-tween/tests/tweens
+        uses: ./.github/actions/ios-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-tween/tests/tweens
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/ios-check
         with:

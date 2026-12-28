@@ -85,3 +85,42 @@ Each of these is a compile error that points at the annotation:
 - The resource type is not a class with a constructor that takes no
   arguments, and not an abstract with a static `create()`. The same applies
   to each argument of the constructor of a system parameter type.
+
+## Timers
+
+`hxn.me.Timer` counts seconds towards a duration. Keep each timer in a
+resource or in a field, so that it counts across frames. Each call to
+`tick` adds the seconds of a frame, and returns the number of times that
+the timer reached its duration:
+
+```haxe
+import hxn.me.Res;
+import hxn.me.ResMut;
+import hxn.me.Time;
+import hxn.me.Timer;
+
+class Spawner {
+	public final timer = new Timer(2, true);
+
+	public function new() {}
+}
+
+class Waves {
+	@:system(Update)
+	static function spawn(time:Res<Time>, spawner:ResMut<Spawner>) {
+		for (_ in 0...spawner.timer.tick(time.delta))
+			trace("a new wave");
+	}
+}
+```
+
+A repeating timer starts again each time that it reaches its duration, and
+keeps the seconds past the duration. A timer that does not repeat stops at
+its duration, and sets `done`. `elapsed`, `remaining` and `progress` give
+the state of a timer. `paused` stops the count, and `reset()` starts the
+timer again from 0. A timer allocates nothing as it counts.
+
+`hxn.me.math.Ease` maps a progress from 0 to 1 to the point of an easing
+curve, such as `Ease.QuadOut.apply(timer.progress)`.
+[hxnme-tween](../../hxnme-tween/README.md) uses the same curves to animate
+the components of entities.

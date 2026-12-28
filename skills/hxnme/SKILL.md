@@ -207,6 +207,14 @@ Every schedule has three kernel resources. Take them as `Res<T>` or
   `quit()`.
 - `hxn.me.Display`: `width`, `height`, the safe area insets `safeLeft`, `safeTop`, `safeRight` and `safeBottom`, `scale`, `refresh`, `vsync`.
 
+`hxn.me.Timer` counts seconds: `new Timer(duration, repeating)`, then
+`timer.tick(time.delta)` returns the number of times that it reached the
+duration. Keep it in a resource or a field. It has `elapsed`, `remaining`,
+`progress`, `done` (a timer that does not repeat ended), `paused` and
+`reset()`. `hxn.me.math.Ease` holds easing curves, such as
+`Ease.QuadOut.apply(progress)`. To animate component fields, use the
+hxnme-tween plugin.
+
 The host paces the frames and calls `loop.frame(seconds)` on the
 `hxn.me.AppLoop`. It is the service `hxn.me.Host`. Plugins provide it with
 `@:provides(hxn.me.Host)` on a plugin class with the method

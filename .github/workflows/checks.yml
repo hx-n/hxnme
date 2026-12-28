@@ -84,6 +84,12 @@ jobs:
         with:
           directory: packages/hxnme-kg/tests/kg
           runtime: ${{ inputs.runtime }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-tween/tests/tweens
+        uses: ./.github/actions/check
+        with:
+          directory: packages/hxnme-tween/tests/tweens
+          runtime: ${{ inputs.runtime }}
       # The check above compiled the app, so its seed is under bin. The query runs on Ash.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxn me graph
@@ -144,6 +150,7 @@ jobs:
           haxe plugin-errors.hxml
           haxe system-errors.hxml
           cd ../../hxnme-entities/tests && haxe entity-errors.hxml
+          cd ../../hxnme-tween/tests && haxe tween-errors.hxml
 
   physics:
     name: physics, ${{ matrix.os }}

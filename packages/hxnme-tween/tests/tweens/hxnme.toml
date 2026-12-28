@@ -1,0 +1,2 @@
+# A host of fixed frames, and the entities and tween plugins of this checkout.
+plugins = ["./host", "../../../hxnme-entities", "../.."]

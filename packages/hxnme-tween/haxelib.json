@@ -1,0 +1,29 @@
+{
+  "name": "hxnme-tween",
+  "version": "0.0.1",
+  "license": "Apache",
+  "url": "https://github.com/hx-n/hxnme",
+  "description": "Tweens for hxnme entities: component fields that move to new values over time, with easing curves, delays, repeats and yoyo",
+  "contributors": [
+    "darmie"
+  ],
+  "releasenote": "Tweens of component fields and rotations, with easing curves, delays, repeats and yoyo.",
+  "classPath": "src",
+  "dependencies": {
+    "hxnme": "",
+    "hxnme-entities": ""
+  },
+  "tags": [
+    "hashlink",
+    "hxcpp",
+    "native",
+    "cppia",
+    "wasm",
+    "cross",
+    "engine",
+    "tween",
+    "animation",
+    "easing"
+  ],
+  "hxnme": {"plugin": "hxn.me.tween.TweenPlugin", "requires": ["hxnme-entities"]}
+}
