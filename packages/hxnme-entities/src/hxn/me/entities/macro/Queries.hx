@@ -20,6 +20,8 @@ private typedef Read = {
 **/
 class Queries {
 	static inline final PACK = "hxn.me.entities.gen";
+	// The longest query type name that stays readable. A longer one becomes a hash of itself.
+	static inline final MAX_NAME = 40;
 
 	/** Builds `Query<...>` for the type parameters of the local type. **/
 	public static function build():ComplexType {
@@ -66,7 +68,9 @@ class Queries {
 					reads.push({component: c, write: wrapper == "Mut", field: field});
 			}
 		}
-		var name = "Query__" + names.join("__");
+		var full = "Query__" + names.join("__");
+		// The C++ output repeats the name in a folder and a file name, and Windows limits a path to 260 characters.
+		var name = full.length <= MAX_NAME ? full : "Query_" + haxe.crypto.Md5.encode(full).substr(0, 12);
 		var path:TypePath = {pack: PACK.split("."), name: name};
 		try {
 			Context.getType(PACK + "." + name);
