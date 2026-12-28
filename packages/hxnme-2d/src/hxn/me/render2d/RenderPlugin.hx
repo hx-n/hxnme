@@ -3,6 +3,7 @@ package hxn.me.render2d;
 import hxn.me.Display;
 import hxn.me.Res;
 import hxn.me.ResMut;
+import hxn.me.Time;
 import hxn.me.gpu.Cameras;
 import hxn.me.gpu.Gpu;
 import hxn.me.gpu.GpuPlugin;
@@ -12,7 +13,9 @@ import hxn.me.gpu.GpuPlugin;
 	through the cameras in `Cameras`. Each frame has three stages:
 
 	- In `Begin`, `reset` empties `Draw`.
-	- In `Update`, the systems of the app add to `Draw` and change `Sprites`.
+	- In `Update`, `SpriteSystems` ends the tweens of `Sprites` that reached
+	  their values, and the systems of the app add to `Draw` and change
+	  `Sprites`.
 	- In `Render`, before hxnme-gpu draws the frame, `upload` sends the
 	  instances, the changed parts of `Sprites` and the matrix of each camera to
 	  the GPU.
@@ -21,6 +24,7 @@ import hxn.me.gpu.GpuPlugin;
 	frame, or into the render target of the camera.
 **/
 @:plugin("hxnme-2d", description = "Draws sprites, shapes, nine-slices and text on the GPU")
+@:systems(SpriteSystems)
 class RenderPlugin {
 	static var renderer:Null<Renderer>;
 
@@ -28,9 +32,10 @@ class RenderPlugin {
 
 	public function start():Void {}
 
-	@:system(Begin, description = "Empties Draw for the new frame, and sets the scale for rasterizing text")
-	static function reset(draw:ResMut<Draw>, typesetter:ResMut<Typesetter>, display:Res<Display>) {
+	@:system(Begin, description = "Empties Draw for the new frame, sets the scale for rasterizing text, and gives Sprites the clock")
+	static function reset(draw:ResMut<Draw>, typesetter:ResMut<Typesetter>, display:Res<Display>, sprites:ResMut<Sprites>, time:Res<Time>) {
 		(draw : Draw).clear();
+		(sprites : Sprites).time = time;
 		(typesetter : Typesetter).begin(display.scale);
 		// Without a renderer, no texture has a GPU texture yet.
 		if (renderer != null)

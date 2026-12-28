@@ -10,10 +10,19 @@ import haxe.io.Bytes;
 	to 1, and the other fields take four floats. Each array becomes one
 	per-instance vertex buffer, so a change to one field uploads only that
 	field.
+
+	The field `TWEEN` holds the tween of a sprite of `Sprites`, which the
+	shader moves on the GPU. It has three parts, which `set` and `get` take
+	in place of a field: `MOTION`, `TIMING` and `FADE`. Instances whose
+	`TIMING` is zero have no tween. The parts share one buffer, because a
+	pipeline takes at most 8 vertex buffers.
 **/
 class Instances {
-	/** `FIELDS` sets the number of fields. Each field holds four values. **/
-	public static inline final FIELDS = 7;
+	/** `FIELDS` sets the number of fields. **/
+	public static inline final FIELDS = 8;
+
+	/** `DRAWN` gives the number of fields before `TWEEN`. `Draw` writes only these. **/
+	public static inline final DRAWN = 7;
 
 	public static inline final RECT = 0;
 	public static inline final UV = 1;
@@ -23,16 +32,42 @@ class Instances {
 	public static inline final RADIUS = 5;
 	public static inline final BORDER = 6;
 
-	/** `BYTES` gives the size in bytes of all the fields of one instance. **/
-	public static inline final BYTES = 5 * 16 + 2 * 4;
+	/** The tween: `MOTION` at byte 0, `TIMING` at byte 16 and `FADE` at byte 32. **/
+	public static inline final TWEEN = 7;
 
-	/** Returns whether `field` holds a color, packed in four bytes. **/
+	/** The part of `TWEEN` that holds the rectangle at the end of the tween, as in `RECT`. **/
+	public static inline final MOTION = 8;
+
+	/**
+		The part of `TWEEN` that holds the timing of the tween: its start and
+		its duration, in seconds or frames, its mode, and the radians that it
+		turns by. The mode is the curve's number in `hxn.me.math.Ease`, plus 32
+		times the sum of 1 for a tween, 2 for frames, 4 for a yoyo and 8 for
+		repeats.
+	**/
+	public static inline final TIMING = 9;
+
+	/** The part of `TWEEN` that holds the color at the end of the tween, as in `COLOR`. **/
+	public static inline final FADE = 10;
+
+	/** `BYTES` gives the size in bytes of all the fields of one instance. **/
+	public static inline final BYTES = 5 * 16 + 2 * 4 + 36;
+
+	/** Returns whether `field`, or a part of `TWEEN`, holds a color, packed in four bytes. **/
 	public static inline function packed(field:Int):Bool
-		return field == COLOR || field == BORDER;
+		return field == COLOR || field == BORDER || field == FADE;
 
 	/** Returns the bytes of `field` for one instance. **/
 	public static inline function stride(field:Int):Int
-		return packed(field) ? 4 : 16;
+		return field == TWEEN ? 36 : packed(field) ? 4 : 16;
+
+	// Returns the field that holds `field` or the part of `TWEEN`.
+	static inline function home(field:Int):Int
+		return field > TWEEN ? TWEEN : field;
+
+	// Returns the byte of `field` or the part of `TWEEN` in the bytes of instance `index`.
+	static inline function offset(field:Int, index:Int):Int
+		return index * stride(home(field)) + (field == TIMING ? 16 : field == FADE ? 32 : 0);
 
 	public final fields:Array<Bytes> = [];
 	public var length(default, null) = 0;
@@ -58,15 +93,15 @@ class Instances {
 
 	/** Writes the four values of `field` of instance `index`. The values of a color are from 0 to 1. **/
 	public inline function set(field:Int, index:Int, a:Float, b:Float, c:Float, d:Float):Void {
-		var bytes = fields[field];
+		var bytes = fields[home(field)];
 		if (packed(field)) {
-			var at = index * 4;
+			var at = offset(field, index);
 			bytes.set(at, unit(a));
 			bytes.set(at + 1, unit(b));
 			bytes.set(at + 2, unit(c));
 			bytes.set(at + 3, unit(d));
 		} else {
-			var at = index * 16;
+			var at = offset(field, index);
 			bytes.setFloat(at, a);
 			bytes.setFloat(at + 4, b);
 			bytes.setFloat(at + 8, c);
@@ -80,15 +115,15 @@ class Instances {
 
 	/** Writes `a` and `b` into `field` of instance `index`, from value `at` of the four. `field` is not a color. **/
 	public inline function setPair(field:Int, index:Int, at:Int, a:Float, b:Float):Void {
-		var bytes = fields[field];
-		var offset = index * 16 + at * 4;
-		bytes.setFloat(offset, a);
-		bytes.setFloat(offset + 4, b);
+		var bytes = fields[home(field)];
+		var byte = offset(field, index) + at * 4;
+		bytes.setFloat(byte, a);
+		bytes.setFloat(byte + 4, b);
 	}
 
 	/** Returns value `at` of `field` of instance `index`. The values of a color are from 0 to 1. **/
 	public inline function get(field:Int, index:Int, at:Int):Float
-		return packed(field) ? fields[field].get(index * 4 + at) / 255 : fields[field].getFloat(index * 16 + at * 4);
+		return packed(field) ? fields[home(field)].get(offset(field, index) + at) / 255 : fields[home(field)].getFloat(offset(field, index) + at * 4);
 
 	/** Copies every field of instance `from` over instance `to`. **/
 	public function copy(from:Int, to:Int):Void

@@ -34,7 +34,7 @@ class TweenErrors {
 		", "`Plain` is not a component: a component is a typedef with @:component");
 		expect("a tween gives an option that does not exist", "
 			tweens.to(e, Transform({x: 1}), 1, {speed: 2});
-		", "a tween has no option speed: the options are ease, delay, repeat, yoyo");
+		", "a tween has no option speed: the options are ease, delay, repeat, yoyo, frames");
 		expect("a tween gives its options in a variable", "
 			var options = {ease: hxn.me.math.Ease.QuadOut};
 			tweens.to(e, Transform({x: 1}), 1, options);
@@ -45,6 +45,7 @@ class TweenErrors {
 		expect("a cancel gives a typedef without @:component", "
 			tweens.cancel(e, Plain);
 		", "`Plain` is not a component: a component is a typedef with @:component");
+		Sys.println("Tween error checks passed");
 	}
 
 	static function expect(what:String, body:String, error:String) {

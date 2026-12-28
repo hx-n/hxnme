@@ -15,9 +15,9 @@ import hxn.me.tween.Tweens;
 @:component typedef Glow = {level:Float, count:Int}
 
 /**
-	Starts tweens of a position, a yoyo of a scale, a rotation and a field
-	of the check's own component, replaces one, cancels one and despawns the
-	entity of another. Each frame is an eighth of a second, and each frame
+	Starts tweens of a position, a yoyo of a scale, a rotation, a field of
+	the check's own component and a field that counts frames, replaces one,
+	cancels one and despawns the entity of another. Each frame is an eighth of a second, and each frame
 	prints the values, the finished tweens and two timers.
 **/
 class Game {
@@ -35,6 +35,7 @@ class Game {
 	static var door = Entity.NONE;
 	static var glow = Entity.NONE;
 	static var doomed = Entity.NONE;
+	static var ticker = Entity.NONE;
 	static final every = new Timer(0.25, true);
 	static final once = new Timer(0.375);
 
@@ -49,6 +50,7 @@ class Game {
 		door = commands.spawn(Transform({}));
 		glow = commands.spawn(Glow({level: 0, count: 3}));
 		doomed = commands.spawn(Transform({}));
+		ticker = commands.spawn(Glow({level: 0, count: 0}));
 	}
 
 	@:system(Update, before = hxn.me.tween.TweenSystems)
@@ -60,6 +62,8 @@ class Game {
 				tweens.to(door, Transform({qz: Math.sin(Math.PI / 4), qw: Math.cos(Math.PI / 4)}), 0.5, {ease: SineInOut});
 				tweens.to(glow, Glow({level: 8}), 1);
 				tweens.to(doomed, Transform({y: 5}), 1);
+				// Waits one frame, then moves by 1 in each of the next 4 frames.
+				tweens.to(ticker, Glow({level: 4}), 4, {frames: true, delay: 1});
 				Sys.println('started: ${tweens.count} tweens');
 			case 3:
 				tweens.to(mover, Transform({x: -1}), 0.25);
@@ -79,9 +83,10 @@ class Game {
 		var p = transforms.get(pulse).transform;
 		var d = transforms.get(door).transform;
 		var g = glows.get(glow).glow;
+		var k = glows.get(ticker).glow;
 		var angle = 2 * Math.atan2(d.qz, d.qw) * 180 / Math.PI;
 		var length = Math.sqrt(d.qx * d.qx + d.qy * d.qy + d.qz * d.qz + d.qw * d.qw);
-		Sys.println('frame ${time.frame}: x ${fixed(m.x)}, scale ${fixed(p.sx)} ${fixed(p.sy)}, door ${fixed(angle)} degrees, length ${fixed(length)}, glow ${fixed(g.level)} count ${g.count}, ${tweens.count} tweens');
+		Sys.println('frame ${time.frame}: x ${fixed(m.x)}, scale ${fixed(p.sx)} ${fixed(p.sy)}, door ${fixed(angle)} degrees, length ${fixed(length)}, glow ${fixed(g.level)} count ${g.count}, ticker ${fixed(k.level)}, ${tweens.count} tweens');
 		for (e in finished)
 			Sys.println('  finished: ${name(e.entity)} ${e.component}');
 		var times = every.tick(time.delta);
@@ -89,14 +94,14 @@ class Game {
 		if (times > 0 || ended > 0)
 			Sys.println('  timers: every ${times}, once ${ended}, once done ${once.done}');
 		if (time.frame == 8) {
-			if (tweens.animates(mover) || tweens.animates(door) || tweens.animates(glow) || tweens.animates(doomed))
+			if (tweens.animates(mover) || tweens.animates(door) || tweens.animates(glow) || tweens.animates(doomed) || tweens.animates(ticker))
 				fail("a tween runs after it ended");
 			lifecycle.quit();
 		}
 	}
 
 	static function name(e:Entity):String
-		return e == mover ? "mover" : e == pulse ? "pulse" : e == door ? "door" : e == glow ? "glow" : "doomed";
+		return e == mover ? "mover" : e == pulse ? "pulse" : e == door ? "door" : e == glow ? "glow" : e == ticker ? "ticker" : "doomed";
 
 	// Prints `value` with three decimals, so each runtime prints the same text.
 	static function fixed(value:Float):String {

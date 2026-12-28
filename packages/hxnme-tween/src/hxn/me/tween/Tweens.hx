@@ -28,43 +28,32 @@ import hxn.me.math.Ease;
 
 	The options of `to` are `ease`, an `hxn.me.math.Ease` curve (`Linear` by
 	default), `delay`, the seconds before the tween starts, `repeat`, the
-	number of times it runs again (-1 for no end), and `yoyo`, true to run
-	each repeat backwards from the one before.
+	number of times it runs again (-1 for no end), `yoyo`, true to run each
+	repeat backwards from the one before, and `frames`, true to count the
+	duration and the delay in frames instead of seconds. Each tween that
+	counts frames moves by the same step in each frame, whatever the frame
+	rate.
 
 	When the tweens of a call reach their values for the last time, the
 	call's `TweenFinished` event tells systems. A tween ends without an
 	event when its entity is despawned or loses the component. `TweenSystems`
 	moves the tweens once a frame, and the tweens allocate nothing as they move.
+	The tweens of one field are stored together, and each frame writes them
+	in one pass over the field's column.
 **/
 @:hxnme.parameter
 @:hxnme.writes("hxn.me.entities.World")
 class Tweens {
 	#if !macro
-	// A tween has run its delay and read its starting values.
-	static inline final STARTED = 1;
-	// A tween runs from its end to its start, in a yoyo.
-	static inline final BACKWARDS = 2;
-	static inline final YOYO = 4;
-	// The first tween of a call sends the call's event.
-	static inline final REPORTS = 8;
-
 	/** The number of tweens that run or wait for their delay. **/
 	public var count(default, null) = 0;
 
 	final world:World;
 	final finished:Events<TweenFinished>;
 
-	// One entry of each array for each tween, and 4 values of `starts` and `ends`.
-	final entities:Array<Entity> = [];
-	final tracks:Array<Track> = [];
-	final starts:Array<Float> = [];
-	final ends:Array<Float> = [];
-	final elapsed:Array<Float> = [];
-	final durations:Array<Float> = [];
-	final delays:Array<Float> = [];
-	final eases:Array<Ease> = [];
-	final repeats:Array<Int> = [];
-	final flags:Array<Int> = [];
+	// The lane of each track, by the track's number, and the lanes in the order that they were made.
+	final byTrack:Array<Null<Lane>> = [];
+	final lanes:Array<Lane> = [];
 	// The tween that a call adds next sends the call's event.
 	var reports = false;
 
@@ -77,7 +66,7 @@ class Tweens {
 	/**
 		Moves the fields of `entity` that `component` gives, such as
 		`Transform({x: 10})`, to those values in `duration` seconds. `options`
-		is an object literal with `ease`, `delay`, `repeat` and `yoyo`.
+		is an object literal with `ease`, `delay`, `repeat`, `yoyo` and `frames`.
 	**/
 	public macro function to(self:Expr, entity:Expr, component:Expr, duration:Expr, ?options:Expr):Expr
 		return hxn.me.tween.macro.TweenMacros.to(self, entity, component, duration, options);
@@ -93,8 +82,8 @@ class Tweens {
 	#if !macro
 	/** Returns true if a tween animates `entity` or waits for its delay. **/
 	public function animates(entity:Entity):Bool {
-		for (i in 0...count)
-			if (entities[i] == entity)
+		for (lane in lanes)
+			if (lane.find(entity) >= 0)
 				return true;
 		return false;
 	}
@@ -118,128 +107,62 @@ class Tweens {
 		calls it after `begin`.
 	**/
 	@:noCompletion public function add(entity:Entity, track:Track, a:Float, b:Float, c:Float, d:Float, duration:Float, ease:Ease, delay:Float,
-			repeat:Int, yoyo:Bool):Void {
-		var i = 0;
-		while (i < count && !(entities[i] == entity && tracks[i] == track))
-			i++;
-		if (i == count) {
-			count++;
-			entities[i] = entity;
-			tracks[i] = track;
+			repeat:Int, yoyo:Bool, frames:Bool):Void {
+		var lane = byTrack[track.number];
+		if (lane == null) {
+			lane = new Lane(track);
+			byTrack[track.number] = lane;
+			lanes.push(lane);
 		}
-		// The end of a rotation is a unit quaternion.
-		if (track.size == 4) {
+		var before = lane.count;
+		var i = lane.slot(entity);
+		count += lane.count - before;
+		var size = track.size;
+		var at = i * size;
+		if (size == 4) {
+			// The end of a rotation is a unit quaternion.
 			var length = Math.sqrt(a * a + b * b + c * c + d * d);
 			if (!(length > 0))
 				throw 'a tween of a rotation needs a quaternion that is not 0';
-			a /= length;
-			b /= length;
-			c /= length;
-			d /= length;
+			lane.ends[at] = a / length;
+			lane.ends[at + 1] = b / length;
+			lane.ends[at + 2] = c / length;
+			lane.ends[at + 3] = d / length;
+			lane.starts[at] = lane.starts[at + 1] = lane.starts[at + 2] = lane.starts[at + 3] = 0;
+		} else {
+			lane.ends[at] = a;
+			lane.starts[at] = 0;
 		}
-		var at = i * 4;
-		ends[at] = a;
-		ends[at + 1] = b;
-		ends[at + 2] = c;
-		ends[at + 3] = d;
-		starts[at] = starts[at + 1] = starts[at + 2] = starts[at + 3] = 0;
-		elapsed[i] = 0;
-		durations[i] = duration;
-		delays[i] = delay;
-		eases[i] = ease;
-		repeats[i] = repeat;
-		flags[i] = (yoyo ? YOYO : 0) | (reports ? REPORTS : 0);
+		lane.elapsed[i] = 0;
+		lane.durations[i] = duration;
+		lane.delays[i] = delay;
+		lane.eases[i] = ease;
+		lane.repeats[i] = repeat;
+		lane.flags[i] = (yoyo ? Lane.YOYO : 0) | (reports ? Lane.REPORTS : 0) | (frames ? Lane.FRAMES : 0);
 		reports = false;
 	}
 
 	/** Stops the tweens of `entity`, of the component `id` only if it is 0 or more. The macro of `cancel` calls it. **/
 	@:noCompletion public function stop(entity:Entity, id:Int):Void {
-		var i = 0;
-		while (i < count)
-			if (entities[i] == entity && (id < 0 || tracks[i].componentId() == id))
-				removeAt(i);
-			else
-				i++;
+		for (lane in lanes)
+			if (id < 0 || lane.track.componentId() == id) {
+				var i = lane.find(entity);
+				if (i >= 0) {
+					lane.removeAt(i);
+					count--;
+				}
+			}
 	}
 
-	/** Moves each tween by `seconds`. `TweenSystems` calls it once a frame. **/
+	/** Moves each tween by `seconds`, or by one frame if it counts frames. `TweenSystems` calls it once a frame. **/
 	public function advance(seconds:Float):Void {
-		var i = 0;
-		while (i < count) {
-			var entity = entities[i];
-			var track = tracks[i];
-			var table = world.tableOfEntity(entity);
-			if (table == null || !table.has(track.componentId())) {
-				removeAt(i);
+		for (lane in lanes) {
+			if (lane.count == 0)
 				continue;
-			}
-			var row = world.rowOfEntity(entity);
-			var step = seconds;
-			var delay = delays[i];
-			if (delay > 0) {
-				if (step < delay) {
-					delays[i] = delay - step;
-					i++;
-					continue;
-				}
-				delays[i] = 0;
-				step -= delay;
-			}
-			var flag = flags[i];
-			var at = i * 4;
-			if (flag & STARTED == 0) {
-				track.read(table, row, starts, at);
-				flag |= STARTED;
-			}
-			var duration = durations[i];
-			var time = elapsed[i] + step;
-			var done = false;
-			while (time >= duration) {
-				var repeat = repeats[i];
-				if (repeat == 0) {
-					done = true;
-					break;
-				}
-				if (repeat > 0)
-					repeats[i] = repeat - 1;
-				time -= duration;
-				if (flag & YOYO != 0)
-					flag ^= BACKWARDS;
-			}
-			var progress = done ? 1.0 : time / duration;
-			if (flag & BACKWARDS != 0)
-				progress = 1 - progress;
-			track.write(table, row, starts, ends, at, eases[i].apply(progress));
-			if (done) {
-				if (flag & REPORTS != 0)
-					finished.push(new TweenFinished(entity, track.component));
-				removeAt(i);
-				continue;
-			}
-			elapsed[i] = time;
-			flags[i] = flag;
-			i++;
+			lane.advance(world, seconds);
+			if (lane.ended > 0)
+				count -= lane.settle(finished);
 		}
-	}
-
-	// Moves the last tween into slot `i`.
-	function removeAt(i:Int):Void {
-		var last = --count;
-		if (i != last) {
-			entities[i] = entities[last];
-			tracks[i] = tracks[last];
-			for (k in 0...4) {
-				starts[i * 4 + k] = starts[last * 4 + k];
-				ends[i * 4 + k] = ends[last * 4 + k];
-			}
-			elapsed[i] = elapsed[last];
-			durations[i] = durations[last];
-			delays[i] = delays[last];
-			eases[i] = eases[last];
-			repeats[i] = repeats[last];
-			flags[i] = flags[last];
-		}
-		tracks[last] = null;
 	}
 	#end
 }

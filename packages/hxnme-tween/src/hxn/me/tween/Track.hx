@@ -3,34 +3,43 @@ package hxn.me.tween;
 import hxn.me.entities.Table;
 
 /**
-	`Track` reads and writes what one tween animates: one `Float` or `Single`
-	field of a component, or the rotation that the fields `qx`, `qy`, `qz`
-	and `qw` hold. The macro of `Tweens.to` generates one subclass for each,
-	with one instance.
+	`Track` gives `Tweens` the buffers of what one tween animates: one
+	`Float` or `Single` field of a component, or the rotation that the
+	fields `qx`, `qy`, `qz` and `qw` hold. The macro of `Tweens.to`
+	generates one subclass for each, with one instance.
 **/
 abstract class Track {
+	static var made = 0;
+
 	/** The number of values that the track animates: 1 for a field, 4 for a rotation. **/
 	public final size:Int;
 
 	/** The path of the component, such as `hxn.me.entities.Transform`. **/
 	public final component:String;
 
-	function new(size:Int, component:String) {
+	/** The number of the track, from 0, in the order that the tracks were made. **/
+	public final number:Int;
+
+	/** Bit `k` is set when value `k` is a `Single` field, and clear when it is a `Float` field. **/
+	public final singles:Int;
+
+	function new(size:Int, component:String, singles:Int) {
 		this.size = size;
 		this.component = component;
+		this.singles = singles;
+		number = made++;
 	}
 
 	/** Returns the number of the component. **/
 	public abstract function componentId():Int;
 
-	/** Sets `values[at]` and the values after it to the values of `row`. **/
-	public abstract function read(table:Table, row:Int, values:Array<Float>, at:Int):Void;
-
 	/**
-		Sets the values of `row` to the values at `share` of the way from
-		`from` to `to`, read at `at`. At a share of 1, the values are those of `to`.
+		Sets the buffers of `lane` to those of the column of `table`: for
+		value `k`, `lane.narrow<k>` if the value is a `Single` field, and
+		`lane.wide<k>` if it is a `Float` field. Returns false if the table
+		has no column of the component.
 	**/
-	public abstract function write(table:Table, row:Int, from:Array<Float>, to:Array<Float>, at:Int, share:Float):Void;
+	public abstract function buffers(table:Table, lane:Lane):Bool;
 
 	/** Returns the value at `share` of the way from `a` to `b`, and `b` itself at a share of 1. **/
 	public static inline function mix(a:Float, b:Float, share:Float):Float

@@ -181,7 +181,10 @@ static function walk(sprites:ResMut<Sprites>, time:Res<Time>) {
 | `turn(sprite, angle)` | Turns the sprite to `angle` radians about its center. |
 | `tint(sprite, color, alpha)` | Sets the color and alpha that multiply the texture. |
 | `region(sprite, u0, v0, u1, v1)` | Selects the part of the texture that the sprite shows. |
-| `xOf(sprite)`, `yOf(sprite)` | Return the sprite's corner. |
+| `xOf(sprite)`, `yOf(sprite)` | Return the sprite's corner, as it shows now. |
+| `widthOf(sprite)`, `heightOf(sprite)` | Return the sprite's size, as it shows now. |
+| `tween(sprite, to, duration, options)` | Moves the sprite to new values on the GPU. [Tweens](#tweens) describes it. |
+| `tweening(sprite)` | Returns whether a tween moves the sprite or waits for its delay. |
 | `addRegion(region, x, y, shadow, width, height, color, alpha, angle)` | Adds a region of an atlas as a sprite with its pivot at `x`, `y`, at its own size unless `width` and `height` are given. `move`, `xOf` and `yOf` then use the pivot. With a `Shadow`, the sprite casts that shadow. `move`, `resize` and `remove` keep the shadow with the sprite, and shadows draw before the sprites of their layer. |
 | `addText(text, x, y, color, alpha, angle)` | Adds a `Text` and returns its handle, which `move`, `turn`, `tint`, `xOf`, `yOf`, `exists` and `remove` take. |
 
@@ -200,6 +203,44 @@ were added, and before the contents of `Draw`. The sprites of one group
 draw in the order that they were added. `remove` changes that order,
 because it moves the last sprite of the group into the place of the
 removed sprite.
+
+## Tweens
+
+`tween` moves a sprite of `Sprites` to new values over a number of seconds
+or frames, on the GPU. The store uploads the tween once, when it starts.
+In each frame, the vertex shader computes the sprite's place, size, angle
+and color from the time. So a sprite that tweens costs no upload and no
+CPU work in the frames that follow, however many sprites tween at once:
+
+```haxe
+sprites.tween(button, {y: 120, alpha: 1}, 0.4, {ease: BackOut});
+sprites.tween(spinner, {turn: 2 * Math.PI}, 1, {repeat: -1});
+sprites.tween(coin, {width: 24, height: 24}, 12, {ease: SineInOut, repeat: -1, yoyo: true, frames: true});
+```
+
+`to` gives any of `x`, `y`, `width`, `height`, `turn`, the radians to turn
+by, `color` and `alpha`. The values that it leaves out stay as they are.
+The options are those of hxnme-tween: `ease`, a curve of
+`hxn.me.math.Ease`, `delay`, `repeat`, `yoyo` and `frames`, which counts
+the duration and the delay in frames. The GPU and the CPU compute each
+curve with the same formula, from `hxn.me.gpu.Eases` and `Ease`.
+
+Each new tween of a sprite replaces its tween. `move`, `resize`, `turn` and
+`tint` stop the tween where it is, and then set the value. `xOf`, `yOf`,
+`widthOf` and `heightOf` return the value that the sprite shows now. A
+sprite with a shadow moves and sizes its shadow with it. Texts added with
+`addText` tween `x`, `y`, `color` and `alpha`.
+
+When a tween reaches its values and repeats no more, `SpriteSystems`
+writes its end values into the store in `Update`, and sends a
+`SpriteTweenFinished` event with the sprite's handle. Systems read the
+events with `Res<Events<SpriteTweenFinished>>`, and run with
+`after = hxn.me.render2d.SpriteSystems`.
+
+Tween the components of entities with
+[hxnme-tween](../hxnme-tween/README.md). Tween a sprite with `tween` when
+only its look changes, such as a button that slides in or a label that
+fades out, and no system reads the values while it moves.
 
 ## Planes
 
@@ -331,6 +372,7 @@ render target for each of these cameras:
 - Screen camera that shows `Sprites`.
 - Screen camera and orthographic camera that show the same text and nine-slice.
 - Screen camera that shows text in `Sprites`.
+- Screen camera that shows sprites that tween on the GPU.
 
 The check compares one pixel of each shape with the color that it expects.
 It also tests that:
@@ -339,9 +381,11 @@ It also tests that:
 - The pixel near the corner of a squircle is inside it, and the same pixel near a round corner is outside.
 - The rectangle in a clip with rounded corners shows only inside the clip.
 - The middle of a shadow is fully covered, and the blur covers its edge in part.
-- After one sprite moves and another is removed, each of the next three frames uploads only the changed parts. Later frames upload nothing.
+- After one sprite moves and another is removed, each of the next three frames uploads only the changed parts. Later frames upload nothing, while the sprites of the tween camera move.
 - The text changes from L to T after the renderer fills each of its sets of buffers. The two text cameras show a T with its bar at the top, so the text was laid out again and is not mirrored. The top border of the nine-slice is at the top.
 - Text in `Sprites` that changes from L to T also shows a T, and uploads only its one new glyph.
+- The bar of each curve of `Ease` moves on the GPU, in frames, again and again. The Linear bar gives the frame that the readback shows, and each bar is where `Ease.apply` places it at that frame. The bars that fade and grow show the color and the height of that frame.
+- Tweens of a place, a color and a turn end, and show their end values. The tween that waits for its delay shows its start. The ended tweens send their events, and `xOf` returns the end value of a sprite and of a text. `move` stops a tween.
 
 In `tests/assets`, the same command runs the asset check. It loads an atlas
 and a font through `Assets`, draws a region, a nine-slice region and the

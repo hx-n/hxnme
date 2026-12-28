@@ -33,7 +33,8 @@ tweens.cancel(gem, Transform);
 - Options, also an object literal: `ease` (a curve of `hxn.me.math.Ease`,
   written bare as `QuadOut`, `Linear` by default), `delay` (seconds),
   `repeat` (the runs after the first, -1 for no end), `yoyo` (each repeat
-  runs backwards).
+  runs backwards), `frames` (true to count the duration and the delay in
+  frames, one step each frame, whatever the frame rate).
 - `qx`, `qy`, `qz` and `qw` together are one rotation, turned along the
   shorter arc. The ones that the value leaves out are 0, and the end is
   normalized.
@@ -43,7 +44,8 @@ tweens.cancel(gem, Transform);
 - If its entity is despawned or loses the component, a tween ends without
   an event.
 
-`TweenSystems.advance` moves the tweens by `time.delta` in `Update`. Order
+`TweenSystems.advance` moves the tweens by `time.delta`, or one frame for
+`frames: true`, in `Update`. Order
 readers of tweened values with `after = hxn.me.tween.TweenSystems`. When the
 tweens of one `to` call end, a `TweenFinished` event (`entity`,
 `component`, the component path) goes to `Res<Events<TweenFinished>>`.
@@ -57,10 +59,17 @@ without a component, use the kernel's `hxn.me.Timer`.
 
 The macro in `macro/TweenMacros.hx` checks the literal against the
 component. It generates one `hxn.me.tween.Track` subclass for each field,
-and one for each rotation, in `hxn.me.tween.gen`. Each track reads and
-writes its field in the component's column. `Tweens` keeps the tweens in
-parallel arrays and removes ended ones by moving the last into their slot,
-so moving the tweens allocates nothing.
+and one for each rotation, in `hxn.me.tween.gen`. Each track only sets the
+typed buffers (`Float64Buffer` or `Float32Buffer`) of its fields in a
+table's column on the `Lane`. `Tweens` keeps one `Lane` for each track:
+parallel arrays, with an entity-to-index map, and ended tweens replaced by
+the last one. `Lane.advance` times, eases and writes every tween of the
+lane in one pass of library code. It asks the track for buffers only when
+the table changes, and keeps the previous table's buffers, because tweens
+often alternate between two tables. With CPPIA, the library code runs in
+the host and the generated tracks in the script, so the script runs once
+for each table, not once for each tween. Moving the tweens allocates
+nothing.
 
 ## Checks
 

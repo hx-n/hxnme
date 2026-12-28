@@ -40,6 +40,12 @@ package hxn.me.render2d;
 	When the run has a clip, the fragment shows only where it is inside the
 	shaped rectangle in `clipRect` and `clipShape`, in the plane's coordinates.
 
+	When `timing.z` is above 0, the instance has a tween, which `Instances`
+	describes. The vertex stage moves `rect` toward `motion` and `color`
+	toward `fade`, and turns the instance by `timing.w`, by the share of the
+	tween at the time in `clock`. The curves come from `hxn.me.gpu.Eases`, so
+	they match those of `hxn.me.math.Ease` on the CPU.
+
 	The distance functions in `Sdf` give the shapes their edges, so they are
 	smooth at any size and angle. `Slice` maps the pixels of a nine-slice to its
 	image.
@@ -48,7 +54,8 @@ class Shader implements hxn.gpu.Shader {
 	static var SRC = {
 		@:import hxn.me.render2d.Sdf;
 		@:import hxn.me.render2d.Slice;
-		@input var input : { rect : Vec4, uv : Vec4, color : Vec4, xform : Vec4, shape : Vec4, radius : Vec4, border : Vec4 };
+		@:import hxn.me.gpu.Eases;
+		@input var input : { rect : Vec4, uv : Vec4, color : Vec4, xform : Vec4, shape : Vec4, radius : Vec4, border : Vec4, motion : Vec4, fade : Vec4, timing : Vec4 };
 		var output : { position : Vec4, color : Vec4 };
 		/**
 			`matrix0`, `matrix1` and `matrix3` hold the columns of the matrix that
@@ -65,6 +72,8 @@ class Shader implements hxn.gpu.Shader {
 		@param var clipRect : Vec4;
 		/** `clipShape` holds the clip's corner radius in `x` and its `CornerShape` in `y`. `z` is 1 when the run has a clip. **/
 		@param var clipShape : Vec4;
+		/** `clock` holds the seconds of the app in `x` and its frames in `y`, which tweens count from. **/
+		@param var clock : Vec4;
 		@param var image : Sampler2D;
 		/** `local` holds the fragment's position in the quad, in pixels from its corner at `rect.xy`. **/
 		var local : Vec2;
@@ -82,14 +91,47 @@ class Shader implements hxn.gpu.Shader {
 		function vertex() {
 			var corner = vec2(float(vertexID % 2), float(vertexID / 2));
 			var r = input.rect;
+			var color = input.color;
+			// The cosine and sine of the angle, and the point that the angle turns about.
+			var spin = input.xform.xy;
+			var place = input.xform.zw;
+			var corners = input.radius;
+			var timing = input.timing;
+			if (timing.z > 0.5) {
+				var bits = floor(timing.z / 32.);
+				var curve = timing.z - bits * 32.;
+				var now = mod(bits, 4.) > 1.5 ? clock.y : clock.x;
+				var t = max(now - timing.x, 0.) / max(timing.y, 0.000001);
+				var cycle = floor(t);
+				var progress = min(t, 1.);
+				if (mod(bits, 16.) > 7.5) {
+					progress = t - cycle;
+					if (mod(bits, 8.) > 3.5 && mod(cycle, 2.) > 0.5)
+						progress = 1. - progress;
+				}
+				var share = ease(curve, progress);
+				r = mix(input.rect, input.motion, vec4(share, share, share, share));
+				color = clamp(mix(input.color, input.fade, vec4(share, share, share, share)), vec4(0., 0., 0., 0.), vec4(1., 1., 1., 1.));
+				var angle = atan(input.xform.y, input.xform.x) + timing.w * share;
+				spin = vec2(cos(angle), sin(angle));
+				// Each silhouette is larger than its sprite by `shape.z` on each side, and its pivot is a fraction of its quad.
+				if (input.shape.x > 6.5) {
+					var grow = vec2(input.shape.z, input.shape.z);
+					var from = max(input.rect.zw - grow * 2., vec2(0.0001, 0.0001));
+					var pivotOfSprite = (input.xform.zw * input.rect.zw - grow) / from;
+					var inner = max(r.zw - grow * 2., vec2(0., 0.));
+					corners = vec4(inner.x, inner.y, input.radius.z, input.radius.w);
+					place = (grow + pivotOfSprite * inner) / max(r.zw, vec2(0.0001, 0.0001));
+				}
+			}
 			size = r.zw;
 			local = corner * r.zw;
 			// The top row of an image is v = 0, and the top of the quad is its larger y in a
 			// view with y up, and its smaller y in a view with y down.
 			texel = mix(input.uv.xy, input.uv.zw, vec2(corner.x, flags.x > 0.5 ? corner.y : 1. - corner.y));
-			tint = input.color;
+			tint = color;
 			kind = input.shape;
-			radii = input.radius;
+			radii = corners;
 			edge = input.border;
 			region = input.uv;
 			// Glyphs are laid out from the top of their box,
@@ -99,19 +141,19 @@ class Shader implements hxn.gpu.Shader {
 			if (input.shape.x < 1.5 && input.shape.w > 0. && flags.x < 0.5)
 				mirror = 1.;
 			var cornerY = mix(r.y, 2. * input.shape.z + input.shape.w - r.y - r.w, mirror);
-			var pivot = vec2(input.xform.z, mix(input.xform.w, 1. - input.xform.w, mirror));
+			var pivot = vec2(place.x, mix(place.y, 1. - place.y, mirror));
 			// Sprites and silhouettes with `radius.w` set are placed by their pivot. `rect.xy`
 			// is the pivot's position, and `xform.zw` is the pivot as a fraction of the quad,
 			// top first in the image. The image's top is the quad's larger y in a view with y up.
 			if ((input.shape.x < 0.5 || input.shape.x > 6.5) && input.radius.w > 0.5) {
-				pivot = vec2(input.xform.z, flags.x > 0.5 ? input.xform.w : 1. - input.xform.w);
+				pivot = vec2(place.x, flags.x > 0.5 ? place.y : 1. - place.y);
 				cornerY = r.y - pivot.y * r.w;
 			}
 			var cornerX = (input.shape.x < 0.5 || input.shape.x > 6.5) && input.radius.w > 0.5 ? r.x - pivot.x * r.z : r.x;
 			var origin = pivot * r.zw;
 			var d = local - origin;
-			var c = input.xform.x;
-			var s = input.xform.y;
+			var c = spin.x;
+			var s = spin.y;
 			var world = vec2(cornerX, cornerY) + origin + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
 			at = world;
 			output.position = matrix0 * world.x + matrix1 * world.y + matrix3;

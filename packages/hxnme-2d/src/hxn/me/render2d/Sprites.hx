@@ -4,6 +4,9 @@ import hxn.text.AtlasKind;
 import hxn.text.PreparedText;
 
 import hxn.gpu.Buffer;
+import hxn.me.Events;
+import hxn.me.Time;
+import hxn.me.math.Ease;
 
 /**
 	`Sprites` keeps sprites from frame to frame, for example the tiles and
@@ -19,6 +22,12 @@ import hxn.gpu.Buffer;
 	same frame. The sprites of one group draw in the order that they were
 	added. `remove` changes that order, because it moves the last sprite of
 	the group into the place of the removed sprite.
+
+	`tween` moves a sprite to new values on the GPU. The store uploads the
+	tween once, and the shader computes the values of each frame, so a sprite
+	that tweens costs no upload in the frames that follow. When a tween ends,
+	`SpriteSystems` writes its end values into the store and sends a
+	`SpriteTweenFinished` event.
 **/
 class Sprites {
 	/** `layer` sets the layer bits of the sprites added next. Cameras show the layers in their `layers`. **/
@@ -56,7 +65,35 @@ class Sprites {
 	final slotGeneration:Array<Int> = [];
 	final free:Array<Int> = [];
 
+	// The clock of the app, which `RenderPlugin` gives the store. Before it does, the clock reads 0.
+	@:allow(hxn.me.render2d) var time:Null<Time>;
+
+	// For each tween that runs: the slot of its sprite or text, when it ends in
+	// seconds or frames (infinity for no end), whether it counts frames, and its
+	// progress at its end. `slotTween` holds the tween of each slot, or -1.
+	final tweenSlots:Array<Int> = [];
+	final tweenEnds:Array<Float> = [];
+	final tweenFrames:Array<Bool> = [];
+	final tweenLast:Array<Float> = [];
+	final slotTween:Array<Int> = [];
+	// Holds the end of a shadow's tween while `tween` writes it.
+	final scratch = new Instances(1);
+
+	/** `tweens` gives the number of tweens that run or wait for their delay. **/
+	public var tweens(get, never):Int;
+
+	inline function get_tweens():Int
+		return tweenSlots.length;
+
 	public function new() {}
+
+	/** Returns the seconds of the app, which the tweens count. **/
+	public inline function seconds():Float
+		return time == null ? 0 : time.elapsed;
+
+	/** Returns the frames of the app, which the tweens with `frames` count. **/
+	public inline function frames():Float
+		return time == null ? 0 : time.frame;
 
 	/**
 		Adds `texture` stretched over the rectangle at `x`, `y`, multiplied by
@@ -143,6 +180,7 @@ class Sprites {
 	function take():Int {
 		var slot = free.length > 0 ? free.pop() : slotGroup.length;
 		slotGroup[slot] = null;
+		slotTween[slot] = -1;
 		slotText[slot] = null;
 		slotShadow[slot] = -1;
 		slotStyle[slot] = null;
@@ -156,6 +194,8 @@ class Sprites {
 	/** Removes `sprite`. Its handle and every copy of it become invalid. **/
 	public function remove(sprite:Sprite):Void {
 		var slot = slotOf(sprite);
+		if (slotTween[slot] >= 0)
+			forget(slotTween[slot]);
 		var shadow = slotShadow[slot];
 		if (shadow >= 0) {
 			slotShadow[slot] = -1;
@@ -206,6 +246,7 @@ class Sprites {
 
 	/** Moves `sprite` so that its corner with the smaller coordinates is at `x`, `y`. **/
 	public function move(sprite:Sprite, x:Float, y:Float):Void {
+		halt(slotOf(sprite));
 		var entry = textOf(sprite);
 		if (entry != null) {
 			entry.x = x;
@@ -231,6 +272,7 @@ class Sprites {
 	public function resize(sprite:Sprite, width:Float, height:Float):Void {
 		if (textOf(sprite) != null)
 			throw "a text takes its size from its layout";
+		halt(slotOf(sprite));
 		pair(sprite, Instances.RECT, 2, width, height);
 		var shadow = slotShadow[sprite.slot];
 		if (shadow >= 0) {
@@ -244,6 +286,7 @@ class Sprites {
 
 	/** Turns `sprite` to `angle` radians about its center. **/
 	public function turn(sprite:Sprite, angle:Float):Void {
+		halt(slotOf(sprite));
 		var entry = textOf(sprite);
 		if (entry != null) {
 			entry.angle = angle;
@@ -254,6 +297,7 @@ class Sprites {
 
 	/** Sets the color (0xRRGGBB) and alpha that multiply `sprite`'s texture. **/
 	public function tint(sprite:Sprite, color:Int, alpha = 1.0):Void {
+		halt(slotOf(sprite));
 		var entry = textOf(sprite);
 		if (entry != null) {
 			entry.color = color;
@@ -277,22 +321,205 @@ class Sprites {
 		group.changed(Instances.UV, slotIndex[slot]);
 	}
 
-	/** Returns the x coordinate of `sprite`'s corner with the smaller coordinates. **/
+	/** Returns the x coordinate of `sprite`'s corner with the smaller coordinates, as it shows now. **/
 	public function xOf(sprite:Sprite):Float {
 		var entry = textOf(sprite);
 		if (entry != null)
-			return entry.x;
-		var slot = slotOf(sprite);
-		return slotGroup[slot].instances.get(Instances.RECT, slotIndex[slot], 0);
+			return entry.mode > 0 ? Shares.mix(entry.x, entry.endX, entry.share(now(entry.mode))) : entry.x;
+		return shown(slotOf(sprite), 0);
 	}
 
-	/** Returns the y coordinate of `sprite`'s corner with the smaller coordinates. **/
+	/** Returns the y coordinate of `sprite`'s corner with the smaller coordinates, as it shows now. **/
 	public function yOf(sprite:Sprite):Float {
 		var entry = textOf(sprite);
 		if (entry != null)
-			return entry.y;
+			return entry.mode > 0 ? Shares.mix(entry.y, entry.endY, entry.share(now(entry.mode))) : entry.y;
+		return shown(slotOf(sprite), 1);
+	}
+
+	/** Returns the width of `sprite`, as it shows now. Texts have the width of their layout. **/
+	public function widthOf(sprite:Sprite):Float {
+		var entry = textOf(sprite);
+		return entry != null ? entry.text.layout().width : shown(slotOf(sprite), 2);
+	}
+
+	/** Returns the height of `sprite`, as it shows now. Texts have the height of their layout. **/
+	public function heightOf(sprite:Sprite):Float {
+		var entry = textOf(sprite);
+		return entry != null ? entry.text.layout().height : shown(slotOf(sprite), 3);
+	}
+
+	/** Returns whether a tween moves `sprite` or waits for its delay. **/
+	public function tweening(sprite:Sprite):Bool
+		return slotTween[slotOf(sprite)] >= 0;
+
+	/**
+		Moves `sprite` to the values that `to` gives, such as `{x: 100, alpha:
+		0}`, in `duration` seconds, on the GPU. `options` gives the curve, a
+		delay, repeats, a yoyo, and whether the duration counts frames. Each
+		new tween of a sprite replaces its tween, and `move`, `resize`, `turn`
+		and `tint` stop it where it is. Sprites with a shadow move and size
+		their shadow with them. Texts tween their place, color and alpha.
+	**/
+	public function tween(sprite:Sprite, to:SpriteTween, duration:Float, ?options:SpriteTweenOptions):Void {
 		var slot = slotOf(sprite);
-		return slotGroup[slot].instances.get(Instances.RECT, slotIndex[slot], 1);
+		var ease = options != null && options.ease != null ? options.ease : Ease.Linear;
+		var delay:Float = options != null && options.delay != null ? options.delay : 0.0;
+		var repeat:Int = options != null && options.repeat != null ? options.repeat : 0;
+		var yoyo = options != null && options.yoyo == true;
+		var inFrames = options != null && options.frames == true;
+		if (!(duration >= 0))
+			throw 'a tween needs a duration of 0 or more, not $duration';
+		if (repeat != 0 && !(duration > 0))
+			throw 'a tween that repeats needs a duration above 0, not $duration';
+		if (!(delay >= 0))
+			throw 'a tween needs a delay of 0 or more, not $delay';
+		if (repeat < -1)
+			throw 'a tween repeats -1 times for no end, 0 or more times, not $repeat';
+		var entry = slotText[slot];
+		if (entry != null && (to.width != null || to.height != null || to.turn != null))
+			throw "a text tweens only x, y, color and alpha";
+		halt(slot);
+		var start = (inFrames ? frames() : seconds()) + delay;
+		var mode:Float = (cast ease : Int) + 32 * (1 | (inFrames ? 2 : 0) | (yoyo ? 4 : 0) | (repeat != 0 ? 8 : 0));
+		if (entry != null) {
+			entry.endX = to.x != null ? to.x : entry.x;
+			entry.endY = to.y != null ? to.y : entry.y;
+			entry.endColor = to.color != null ? to.color : entry.color;
+			entry.endAlpha = to.alpha != null ? to.alpha : entry.alpha;
+			entry.start = start;
+			entry.duration = duration;
+			entry.mode = mode;
+			entry.stale = true;
+		} else {
+			var group = slotGroup[slot], i = slotIndex[slot], instances = group.instances;
+			var x:Float = to.x != null ? to.x : instances.get(Instances.RECT, i, 0);
+			var y:Float = to.y != null ? to.y : instances.get(Instances.RECT, i, 1);
+			var width:Float = to.width != null ? to.width : instances.get(Instances.RECT, i, 2);
+			var height:Float = to.height != null ? to.height : instances.get(Instances.RECT, i, 3);
+			instances.set(Instances.MOTION, i, x, y, width, height);
+			var color = to.color;
+			instances.set(Instances.FADE, i, color != null ? ((color >> 16) & 0xFF) / 255 : instances.get(Instances.COLOR, i, 0),
+				color != null ? ((color >> 8) & 0xFF) / 255 : instances.get(Instances.COLOR, i, 1),
+				color != null ? (color & 0xFF) / 255 : instances.get(Instances.COLOR, i, 2),
+				to.alpha != null ? to.alpha : instances.get(Instances.COLOR, i, 3));
+			instances.set(Instances.TIMING, i, start, duration, mode, to.turn != null ? to.turn : 0);
+			group.changed(Instances.TWEEN, i);
+			var shadow = slotShadow[slot];
+			if (shadow >= 0) {
+				// The shadow's quad at the end comes from the sprite's place and size at the end.
+				var style = slotStyle[slot], shadows = slotGroup[shadow], at = slotIndex[shadow];
+				scratch.clear();
+				scratch.add();
+				Draw.silhouette(scratch, 0, slotRegion[slot], x, y, width, height, style.offsetX, style.offsetY, style.blur, style.color, style.alpha,
+					style.squash);
+				shadows.instances.set(Instances.MOTION, at, scratch.get(Instances.RECT, 0, 0), scratch.get(Instances.RECT, 0, 1),
+					scratch.get(Instances.RECT, 0, 2), scratch.get(Instances.RECT, 0, 3));
+				shadows.instances.set(Instances.FADE, at, shadows.instances.get(Instances.COLOR, at, 0), shadows.instances.get(Instances.COLOR, at, 1),
+					shadows.instances.get(Instances.COLOR, at, 2), shadows.instances.get(Instances.COLOR, at, 3));
+				shadows.instances.set(Instances.TIMING, at, start, duration, mode, 0);
+				shadows.changed(Instances.TWEEN, at);
+			}
+		}
+		slotTween[slot] = tweenSlots.length;
+		tweenSlots.push(slot);
+		tweenEnds.push(repeat < 0 ? Math.POSITIVE_INFINITY : start + duration * (repeat + 1));
+		tweenFrames.push(inFrames);
+		// Each yoyo that runs an even number of times ends where it started.
+		tweenLast.push(yoyo && repeat % 2 == 1 ? 0 : 1);
+	}
+
+	/** Ends the tweens that reached their values, and sends their events. `SpriteSystems` calls it once a frame. **/
+	@:allow(hxn.me.render2d) function settle(finished:Events<SpriteTweenFinished>):Void {
+		var k = 0;
+		while (k < tweenSlots.length) {
+			if ((tweenFrames[k] ? frames() : seconds()) < tweenEnds[k]) {
+				k++;
+				continue;
+			}
+			var slot = tweenSlots[k];
+			halt(slot, true);
+			finished.push(new SpriteTweenFinished(new Sprite(slot, slotGeneration[slot])));
+		}
+	}
+
+	// Returns the time that the tween of `mode` counts: frames or seconds.
+	inline function now(mode:Float):Float
+		return (Std.int(mode) >> 5) & 2 != 0 ? frames() : seconds();
+
+	// Returns value `at` of the rectangle of the sprite in `slot`, as it shows now.
+	function shown(slot:Int, at:Int):Float {
+		var group = slotGroup[slot], i = slotIndex[slot], instances = group.instances;
+		var from = instances.get(Instances.RECT, i, at);
+		if (slotTween[slot] < 0)
+			return from;
+		return Shares.mix(from, instances.get(Instances.MOTION, i, at), shareOf(instances, i));
+	}
+
+	// Returns the share of the tween of instance `i` now.
+	function shareOf(instances:Instances, i:Int):Float {
+		var mode = instances.get(Instances.TIMING, i, 2);
+		return Shares.share(instances.get(Instances.TIMING, i, 0), instances.get(Instances.TIMING, i, 1), mode, now(mode));
+	}
+
+	// Stops the tween of `slot` at the values that it shows now, or at its end values when `ended` is true.
+	function halt(slot:Int, ended = false):Void {
+		var k = slotTween[slot];
+		if (k < 0)
+			return;
+		var last = tweenLast[k];
+		forget(k);
+		var entry = slotText[slot];
+		if (entry != null) {
+			var share = ended ? Shares.ease(entry.mode, last) : entry.share(now(entry.mode));
+			entry.x = Shares.mix(entry.x, entry.endX, share);
+			entry.y = Shares.mix(entry.y, entry.endY, share);
+			entry.color = Shares.mixColor(entry.color, entry.endColor, share);
+			entry.alpha = Shares.mix(entry.alpha, entry.endAlpha, share);
+			entry.mode = 0;
+			entry.stale = true;
+			return;
+		}
+		var group = slotGroup[slot], i = slotIndex[slot], instances = group.instances;
+		var mode = instances.get(Instances.TIMING, i, 2);
+		var share = ended ? Shares.ease(mode, last) : shareOf(instances, i);
+		var rect = [for (at in 0...4) Shares.mix(instances.get(Instances.RECT, i, at), instances.get(Instances.MOTION, i, at), share)];
+		var color = [for (at in 0...4) Shares.mix(instances.get(Instances.COLOR, i, at), instances.get(Instances.FADE, i, at), share)];
+		var angle = Math.atan2(instances.get(Instances.XFORM, i, 1), instances.get(Instances.XFORM, i, 0)) + instances.get(Instances.TIMING, i, 3) * share;
+		instances.set(Instances.RECT, i, rect[0], rect[1], rect[2], rect[3]);
+		instances.set(Instances.COLOR, i, color[0], color[1], color[2], color[3]);
+		instances.setPair(Instances.XFORM, i, 0, Math.cos(angle), Math.sin(angle));
+		instances.set(Instances.TIMING, i, 0, 0, 0, 0);
+		group.changed(Instances.RECT, i);
+		group.changed(Instances.COLOR, i);
+		group.changed(Instances.XFORM, i);
+		group.changed(Instances.TWEEN, i);
+		var shadow = slotShadow[slot];
+		if (shadow >= 0) {
+			var style = slotStyle[slot], shadows = slotGroup[shadow], at = slotIndex[shadow];
+			Draw.silhouette(shadows.instances, at, slotRegion[slot], rect[0], rect[1], rect[2], rect[3], style.offsetX, style.offsetY, style.blur,
+				style.color, style.alpha, style.squash);
+			shadows.instances.set(Instances.TIMING, at, 0, 0, 0, 0);
+			for (field in 0...Instances.FIELDS)
+				shadows.changed(field, at);
+		}
+	}
+
+	// Removes tween `k` from the tweens that run, and moves the last one into its place.
+	function forget(k:Int):Void {
+		slotTween[tweenSlots[k]] = -1;
+		var last = tweenSlots.length - 1;
+		if (k != last) {
+			tweenSlots[k] = tweenSlots[last];
+			tweenEnds[k] = tweenEnds[last];
+			tweenFrames[k] = tweenFrames[last];
+			tweenLast[k] = tweenLast[last];
+			slotTween[tweenSlots[k]] = k;
+		}
+		tweenSlots.pop();
+		tweenEnds.pop();
+		tweenFrames.pop();
+		tweenLast.pop();
 	}
 
 	function pair(sprite:Sprite, field:Int, at:Int, a:Float, b:Float):Void {
@@ -434,6 +661,19 @@ private class TextEntry {
 
 	// Is true after a change that the glyph instances do not show yet.
 	var stale = true;
+
+	// The tween of the text: where and in which color it ends, and its timing
+	// as `Instances.TIMING` holds it. The mode 0 is no tween.
+	var endX = 0.0;
+	var endY = 0.0;
+	var endColor = 0;
+	var endAlpha = 0.0;
+	var start = 0.0;
+	var duration = 0.0;
+	var mode = 0.0;
+
+	// Holds the glyphs of the text at the end of its tween.
+	static final ends = new Instances(16);
 	// Holds the layout that the glyph instances show.
 	var shown:Null<PreparedText>;
 
@@ -471,6 +711,19 @@ private class TextEntry {
 				group.instances.clear();
 				text.write(group.instances, x, y, color, alpha, angle, kind, ignore);
 				var n = group.instances.length;
+				if (mode > 0) {
+					// Each glyph moves to its place in the text at the end, and to its color there.
+					ends.clear();
+					text.write(ends, endX, endY, endColor, endAlpha, angle, kind, ignore);
+					var at = group.instances;
+					for (g in 0...n) {
+						at.set(Instances.MOTION, g, ends.get(Instances.RECT, g, 0), ends.get(Instances.RECT, g, 1), ends.get(Instances.RECT, g, 2),
+							ends.get(Instances.RECT, g, 3));
+						at.set(Instances.FADE, g, ends.get(Instances.COLOR, g, 0), ends.get(Instances.COLOR, g, 1), ends.get(Instances.COLOR, g, 2),
+							ends.get(Instances.COLOR, g, 3));
+						at.set(Instances.TIMING, g, start, duration, mode, 0);
+					}
+				}
 				if (n > 0)
 					for (field in 0...Instances.FIELDS) {
 						group.changed(field, 0);
@@ -484,6 +737,10 @@ private class TextEntry {
 				groups[k].texture = atlas;
 		}
 	}
+
+	// Returns the share of the text's tween at `now`.
+	function share(now:Float):Float
+		return Shares.share(start, duration, mode, now);
 
 	static function uses(laid:PreparedText, kind:AtlasKind):Bool {
 		for (glyph in laid.glyphs)

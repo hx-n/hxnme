@@ -1,4 +1,5 @@
 import haxe.io.Bytes;
+import hxn.me.Events;
 import hxn.me.Lifecycle;
 import hxn.me.Res;
 import hxn.me.ResMut;
@@ -10,10 +11,12 @@ import hxn.me.render2d.Clip;
 import hxn.me.render2d.Draw;
 import hxn.me.render2d.Plane;
 import hxn.me.render2d.Sprite;
+import hxn.me.render2d.SpriteTweenFinished;
 import hxn.me.render2d.Sprites;
 import hxn.me.render2d.Text;
 import hxn.me.render2d.Texture;
 import hxn.me.render2d.Typesetter;
+import hxn.me.math.Ease;
 import hxn.text.Font;
 
 /**
@@ -49,6 +52,19 @@ class Scene {
 	static var reading = false;
 	static final turned = new Plane();
 	static final clip = new Clip(12, 38, 16, 20, 6);
+	// Holds the sprites that tween on the GPU, and the events of the tweens that ended.
+	static final tweened = new RenderTarget(64, 64);
+	static final CURVES = [
+		Ease.Linear, QuadIn, QuadOut, QuadInOut, CubicIn, CubicOut, CubicInOut, SineIn, SineOut, SineInOut, ExpoIn, ExpoOut, ExpoInOut, BackIn,
+		BackOut, BackInOut, ElasticOut, BounceOut
+	];
+	// Each bar moves down by `RUN` pixels in `RUN` frames, from y = `TOP`, again and again.
+	static inline final RUN = 30;
+	static inline final TOP = 10;
+	static var mover:Sprite;
+	static var delayed:Sprite;
+	static var slid:Sprite;
+	static var finishedTweens = 0;
 
 	// The rows of the readback are top first, as each target shows them.
 	static final expected = [
@@ -198,6 +214,13 @@ class Scene {
 		ninth.target = retained;
 		ninth.clear = {r: 0, g: 0, b: 0, a: 1};
 		cameras.add(ninth);
+		var tenth = new Camera();
+		tenth.projection = Screen;
+		tenth.layers = 128;
+		tenth.order = 9;
+		tenth.target = tweened;
+		tenth.clear = {r: 0, g: 0, b: 0, a: 1};
+		cameras.add(tenth);
 		// Each region of the panel is 4x4 texels, so linear filtering keeps the middle of each piece one color.
 		var regions = [
 			[255, 0, 0], [0, 255, 0], [255, 0, 0],
@@ -238,6 +261,47 @@ class Scene {
 		store.add(image, 0, 48, 8, 8);
 		store.layer = 64;
 		store.addText(keptLabel, 8, 4, 0xFFFFFF);
+		tween(store, blank, font, typesetter);
+	}
+
+	/**
+		Starts the tweens of the tenth camera. The bar of each curve moves on the
+		GPU, with frames, again and again. Each other bar or square ends its
+		tween in frame 1, when the store writes its end values.
+	**/
+	static function tween(store:Sprites, blank:Texture, font:Font, typesetter:Typesetter) {
+		store.layer = 128;
+		for (c in 0...CURVES.length) {
+			var bar = store.add(blank, 1 + 3 * c, TOP, 2, 4);
+			store.tween(bar, {y: TOP + RUN}, RUN, {ease: CURVES[c], repeat: -1, frames: true});
+		}
+		var fading = store.add(blank, 56, TOP, 2, 4, 0x000000);
+		store.tween(fading, {color: 0xFFFFFF}, RUN, {repeat: -1, frames: true});
+		var growing = store.add(blank, 60, TOP, 2, 0);
+		store.tween(growing, {height: RUN}, RUN, {repeat: -1, frames: true});
+		mover = store.add(blank, 0, 59, 4, 4, 0xFF0000);
+		store.tween(mover, {x: 20}, 1, {frames: true});
+		var fader = store.add(blank, 30, 59, 4, 4);
+		store.tween(fader, {color: 0x00FF00}, 1, {frames: true});
+		var turner = store.add(blank, 40, 54, 4, 12, 0x0000FF);
+		store.tween(turner, {turn: Math.PI / 2}, 1, {frames: true});
+		delayed = store.add(blank, 50, 59, 4, 4, 0xFFFF00);
+		store.tween(delayed, {x: 0}, 1, {frames: true, delay: 1000000});
+		// No camera shows layer 256, so these only check the store.
+		store.layer = 256;
+		var stopped = store.add(blank, 0, 0, 4, 4);
+		store.tween(stopped, {x: 50}, 1000, {frames: true});
+		store.move(stopped, 5, 5);
+		if (store.tweening(stopped) || store.xOf(stopped) != 5)
+			fail("move did not stop the tween of a sprite");
+		slid = store.addText(typesetter.text(font, "S", {size: 12}), 0, 0);
+		store.tween(slid, {x: 30, alpha: 0.5}, 1, {frames: true});
+	}
+
+	@:system(Update, after = hxn.me.render2d.SpriteSystems)
+	static function finished(events:Res<Events<SpriteTweenFinished>>) {
+		for (_ in events)
+			finishedTweens++;
 	}
 
 	// In frame `CHANGE`, moves one sprite, removes another and changes both texts. In the frames after it, records what `Sprites` uploaded.
@@ -346,7 +410,7 @@ class Scene {
 		reading = true;
 		var state:Lifecycle = lifecycle;
 		var device = gpu.device;
-		var targets = [screen, world, perspective, tilted, deep, kept, lettered, letteredUp, retained];
+		var targets = [screen, world, perspective, tilted, deep, kept, lettered, letteredUp, retained, tweened];
 		var read:Array<Bytes> = [];
 		function next() {
 			if (read.length < targets.length) {
@@ -398,6 +462,7 @@ class Scene {
 				failed++;
 			Sys.println('${target == lettered ? "text through the screen camera" : target == letteredUp ? "text through the camera with y up" : "text in Sprites"}: ${ok ? "an upright T" : "not an upright T"}');
 		}
+		failed += tweens(read[targets.indexOf(tweened)], sprites);
 		// The change reaches each set of buffers in turn, so each of the frames after it uploads the changed parts.
 		var changes = uploadsAfterChange.length == hxn.me.render2d.Renderer.SETS && uploadsAfterChange.filter(b -> b != CHANGED_BYTES).length == 0;
 		if (!changes)
@@ -412,6 +477,65 @@ class Scene {
 		Sys.println("hxnme-2d: " + hxn.me.Plugins.names.join(", "));
 		Sys.println("2D checks passed");
 		state.quit();
+	}
+
+	// Checks the tenth camera's target and the tweens in the store, and returns the number of checks that failed.
+	static function tweens(pixels:Bytes, sprites:Sprites):Int {
+		var failed = 0;
+		function check(name:String, ok:Bool, detail:String) {
+			if (!ok)
+				failed++;
+			Sys.println('$name: ${ok ? "as expected" : detail}');
+		}
+		inline function red(x:Int, y:Int):Int
+			return pixels.get((y * 64 + x) * 4);
+		// Returns the top of the bar in column `x`, from the middle of its lit rows. The bars stay above row 58.
+		function top(x:Int):Float {
+			var sum = 0.0, weight = 0.0;
+			for (y in 0...58) {
+				var w = red(x, y) / 255;
+				sum += (y + 0.5) * w;
+				weight += w;
+			}
+			return weight == 0 ? -1 : sum / weight - 2;
+		}
+		// The Linear bar gives the frame of its run that the readback shows.
+		var frame = Math.round(top(1) - TOP);
+		var p = frame / RUN;
+		var names = [
+			"Linear", "QuadIn", "QuadOut", "QuadInOut", "CubicIn", "CubicOut", "CubicInOut", "SineIn", "SineOut", "SineInOut", "ExpoIn", "ExpoOut",
+			"ExpoInOut", "BackIn", "BackOut", "BackInOut", "ElasticOut", "BounceOut"
+		];
+		for (c in 0...CURVES.length) {
+			var expected = TOP + RUN * CURVES[c].apply(p);
+			var got = top(1 + 3 * c);
+			check('GPU tween of ${names[c]}', Math.abs(got - expected) <= 0.75, 'at frame $frame of $RUN, its bar is at $got, not $expected');
+		}
+		var gray = red(56, TOP + 1);
+		check("GPU tween of a color", Math.abs(gray - 255 * p) <= 3, 'at frame $frame of $RUN, red $gray, not ${Math.round(255 * p)}');
+		var tall = 0;
+		for (y in 0...64)
+			if (red(60, y) > 128)
+				tall++;
+		check("GPU tween of a height", Math.abs(tall - frame) <= 1, 'at frame $frame of $RUN, $tall pixels high, not $frame');
+		var ends = [
+			{name: "tween of a place, after its end", x: 21, y: 60, rgb: [255, 0, 0]},
+			{name: "where the tween of a place started", x: 1, y: 60, rgb: [0, 0, 0]},
+			{name: "tween of a color, after its end", x: 31, y: 60, rgb: [0, 255, 0]},
+			{name: "tween of a turn, after its end", x: 37, y: 60, rgb: [0, 0, 255]},
+			{name: "where the turned sprite was", x: 42, y: 55, rgb: [0, 0, 0]},
+			{name: "tween that waits for its delay", x: 51, y: 60, rgb: [255, 255, 0]}
+		];
+		for (e in ends) {
+			var at = (e.y * 64 + e.x) * 4;
+			var got = [for (c in 0...3) pixels.get(at + c)];
+			check(e.name, [for (c in 0...3) Math.abs(got[c] - e.rgb[c]) <= 2].indexOf(false) < 0, 'got ${got.join(", ")}, not ${e.rgb.join(", ")}');
+		}
+		check("events of the tweens that ended", finishedTweens == 4, '$finishedTweens events, not 4');
+		check("place of a sprite after its tween", sprites.xOf(mover) == 20 && !sprites.tweening(mover), 'x ${sprites.xOf(mover)}');
+		check("place of a text after its tween", sprites.xOf(slid) == 30, 'x ${sprites.xOf(slid)}');
+		check("tweens that run", sprites.tweens == CURVES.length + 3, '${sprites.tweens}, not ${CURVES.length + 3}');
+		return failed;
 	}
 
 	static function failure(e:haxe.Exception) {

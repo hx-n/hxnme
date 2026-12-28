@@ -7,14 +7,14 @@ import hxn.me.entities.macro.Storage;
 
 /**
 	`TweenMacros` expands `Tweens.to` and `Tweens.cancel`. Each animated
-	field gets a generated `hxn.me.tween.Track` subclass that reads and
-	writes the field in the component's column, so a tween keeps no closure
-	and allocates no object as it moves.
+	field gets a generated `hxn.me.tween.Track` subclass that gives
+	`Tweens` the typed buffers of the field in the component's column, so a
+	tween keeps no closure and allocates no object as it moves.
 **/
 class TweenMacros {
 	static inline final PACK = "hxn.me.tween.gen";
 	static final ROTATION = ["qx", "qy", "qz", "qw"];
-	static final OPTIONS = ["ease", "delay", "repeat", "yoyo"];
+	static final OPTIONS = ["ease", "delay", "repeat", "yoyo", "frames"];
 
 	/** Expands `tweens.to(entity, Component({field: value}), duration, ?options)`. **/
 	public static function to(self:Expr, entity:Expr, component:Expr, duration:Expr, options:Null<Expr>):Expr {
@@ -53,6 +53,7 @@ class TweenMacros {
 		block.push(macro var __hxnme_delay:Float = ${o.delay});
 		block.push(macro var __hxnme_repeat:Int = ${o.repeat});
 		block.push(macro var __hxnme_yoyo:Bool = ${o.yoyo});
+		block.push(macro var __hxnme_frames:Bool = ${o.frames});
 		block.push(macro __hxnme_tweens.begin(__hxnme_duration, __hxnme_delay, __hxnme_repeat));
 		function add(track:Expr, values:Array<Expr>, at:Position) {
 			var args = [macro __hxnme_entity, track].concat(values).concat([
@@ -60,7 +61,8 @@ class TweenMacros {
 				macro __hxnme_ease,
 				macro __hxnme_delay,
 				macro __hxnme_repeat,
-				macro __hxnme_yoyo
+				macro __hxnme_yoyo,
+				macro __hxnme_frames
 			]);
 			block.push({expr: ECall(macro __hxnme_tweens.add, args), pos: at});
 		}
@@ -88,12 +90,13 @@ class TweenMacros {
 	}
 
 	// Reads the options object literal. Each option is evaluated once, in the order of the call.
-	static function settings(options:Null<Expr>):{ease:Expr, delay:Expr, repeat:Expr, yoyo:Expr} {
+	static function settings(options:Null<Expr>):{ease:Expr, delay:Expr, repeat:Expr, yoyo:Expr, frames:Expr} {
 		var o = {
 			ease: macro hxn.me.math.Ease.Linear,
 			delay: macro 0.0,
 			repeat: macro 0,
-			yoyo: macro false
+			yoyo: macro false,
+			frames: macro false
 		};
 		if (options == null || options.expr.match(EConst(CIdent("null"))))
 			return o;
@@ -117,6 +120,8 @@ class TweenMacros {
 							o.repeat = f.expr;
 						case "yoyo":
 							o.yoyo = f.expr;
+						case "frames":
+							o.frames = f.expr;
 						case name:
 							Context.error('a tween has no option $name: the options are ${OPTIONS.join(", ")}', f.expr.pos);
 					}
@@ -142,72 +147,48 @@ class TweenMacros {
 
 	// Returns the instance of the track of field `name` of `c`, and defines its class the first time.
 	static function fieldTrack(c:Component, name:String):Expr {
-		var className = 'Track_${c.column.name}_$name';
-		if (!defined(className)) {
-			var col:ComplexType = TPath(c.column);
-			var created = make(className, c.pos);
-			var path = c.path;
-			var def = macro class $className extends hxn.me.tween.Track {
-				public static final instance = $created;
-
-				function new()
-					super(1, $v{path});
-
-				public function componentId():Int
-					return $p{column(c).split(".")}.componentId();
-
-				public function read(table:hxn.me.entities.Table, row:Int, values:Array<Float>, at:Int):Void
-					values[at] = (cast table.column(componentId()) : $col).$name[row];
-
-				public function write(table:hxn.me.entities.Table, row:Int, from:Array<Float>, to:Array<Float>, at:Int, share:Float):Void
-					(cast table.column(componentId()) : $col).$name[row] = hxn.me.tween.Track.mix(from[at], to[at], share);
-			};
-			define(def, c.pos);
-		}
-		return macro $p{PACK.split(".").concat([className])}.instance;
+		return track(c, 'Track_${c.column.name}_$name', [name]);
 	}
 
 	// Returns the instance of the rotation track of `c`, and defines its class the first time.
 	static function rotationTrack(c:Component):Expr {
-		var className = 'Track_${c.column.name}_rotation';
+		return track(c, 'Track_${c.column.name}_rotation', ROTATION);
+	}
+
+	// Returns the instance of the track of the fields `names` of `c`, and defines its class the first time.
+	static function track(c:Component, className:String, names:Array<String>):Expr {
 		if (!defined(className)) {
 			var col:ComplexType = TPath(c.column);
 			var created = make(className, c.pos);
 			var path = c.path;
+			var singles = 0;
+			var sets:Array<Expr> = [];
+			for (k in 0...names.length) {
+				var name = names[k];
+				var f = Lambda.find(c.fields, f -> f.name == name);
+				var single = f.codec.match(CSingle);
+				if (single)
+					singles |= 1 << k;
+				var into = single ? 'narrow$k' : 'wide$k';
+				sets.push(macro lane.$into = column.$name);
+			}
+			var size = names.length;
 			var def = macro class $className extends hxn.me.tween.Track {
 				public static final instance = $created;
 
-				// The rotation that `write` computes.
-				final out:Array<Float> = [0, 0, 0, 0];
-
 				function new()
-					super(4, $v{path});
+					super($v{size}, $v{path}, $v{singles});
 
 				public function componentId():Int
 					return $p{column(c).split(".")}.componentId();
 
-				public function read(table:hxn.me.entities.Table, row:Int, values:Array<Float>, at:Int):Void {
-					var column:$col = cast table.column(componentId());
-					values[at] = column.qx[row];
-					values[at + 1] = column.qy[row];
-					values[at + 2] = column.qz[row];
-					values[at + 3] = column.qw[row];
-				}
-
-				public function write(table:hxn.me.entities.Table, row:Int, from:Array<Float>, to:Array<Float>, at:Int, share:Float):Void {
-					var column:$col = cast table.column(componentId());
-					if (share == 1) {
-						column.qx[row] = to[at];
-						column.qy[row] = to[at + 1];
-						column.qz[row] = to[at + 2];
-						column.qw[row] = to[at + 3];
-						return;
-					}
-					hxn.me.tween.Track.slerp(from, to, at, share, out);
-					column.qx[row] = out[0];
-					column.qy[row] = out[1];
-					column.qz[row] = out[2];
-					column.qw[row] = out[3];
+				public function buffers(table:hxn.me.entities.Table, lane:hxn.me.tween.Lane):Bool {
+					var id = componentId();
+					if (!table.has(id))
+						return false;
+					var column:$col = cast table.column(id);
+					$b{sets};
+					return true;
 				}
 			};
 			define(def, c.pos);

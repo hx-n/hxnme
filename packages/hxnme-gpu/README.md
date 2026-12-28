@@ -123,6 +123,15 @@ into one command encoder and submits them together.
   target's texture. If the size changes, the graph makes the texture again.
 - Render pipelines that draw into the frame use `gpu.format`.
 
+## Easing curves in shaders
+
+`hxn.me.gpu.Eases` holds the curves of `hxn.me.math.Ease` as an hxnsl
+module. Shaders that bring it in with `@:import hxn.me.gpu.Eases` call
+`ease(curve, progress)`, where `curve` is the number of the curve in
+`Ease`, from 0 for `Linear` to 17 for `BounceOut`. It returns the same
+share as `Ease.apply`, so an animation that runs in a shader keeps to the
+values that the CPU computes. The 2D renderer moves its tweens with it.
+
 ## Checks
 
 In `tests/gpu`, run `hxn check hl cpp cppia app.hxml --vm ash`. The check

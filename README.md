@@ -49,7 +49,8 @@ The guides describe how to build an hxnme app in depth:
 - [Entities](packages/hxnme-entities/README.md): components, queries and
   commands of the entities plugin.
 - [Tweens](packages/hxnme-tween/README.md): fields of components that move
-  to new values over time, along easing curves.
+  to new values over seconds or frames, along easing curves, and
+  [sprites that tween on the GPU](packages/hxnme-2d/README.md#tweens).
 - [Knowledge graph](packages/hxnme/docs/knowledge-graph.md): the seed of
   the app's structure that the compiler writes, and
   [hxnme-kg](packages/hxnme-kg/README.md), which keeps the app's entities

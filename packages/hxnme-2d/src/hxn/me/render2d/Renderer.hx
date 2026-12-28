@@ -24,7 +24,9 @@ import hxn.me.gpu.Pass;
 	and clip that the frame draws on, the view also has a uniform buffer with
 	the matrix of the camera times the matrix of the plane, and the clip. The
 	pass draws the sprite groups of `Sprites` in the layers of the camera, then
-	the runs of `Draw`. Each group and each run is one instanced draw.
+	the runs of `Draw`. Each group and each run is one instanced draw. The
+	runs of `Draw` have no tweens, so they share one zeroed buffer for
+	the tween field, which the renderer writes only when it grows.
 **/
 class Renderer {
 	/**
@@ -41,8 +43,12 @@ class Renderer {
 	final sampler:Sampler;
 	final white = Texture.solid(0xFFFFFF);
 	// Holds the instance buffers of `Draw` in each set, and the number of instances that each set holds.
+	// The buffer of the tween field is the one in `zeros`.
 	final buffers:Array<Array<Buffer>> = [for (_ in 0...SETS) []];
 	final capacities = [for (_ in 0...SETS) 0];
+	// Holds the zeroed buffer of the tween field, and the number of instances that it holds.
+	final zeros:Array<Buffer> = [];
+	var zeroCapacity = 0;
 	// Holds the index of the set for this frame.
 	var set = 0;
 	final views = new ObjectMap<Camera, View>();
@@ -79,18 +85,43 @@ class Renderer {
 			return;
 		var own = buffers[set];
 		if (instances.length > capacities[set]) {
-			for (b in own)
-				gpu.retire(b);
+			for (field in 0...own.length)
+				if (field < Instances.DRAWN)
+					gpu.retire(own[field]);
 			own.resize(0);
 			capacities[set] = instances.capacity;
-			for (field in 0...Instances.FIELDS)
+			for (field in 0...Instances.DRAWN)
 				own.push(device.createBuffer({size: instances.capacity * Instances.stride(field), usage: Vertex}));
+			if (instances.capacity > zeroCapacity)
+				growZeros(instances.capacity);
+			for (z in zeros)
+				own.push(z);
 		}
-		for (i in 0...Instances.FIELDS)
+		for (i in 0...Instances.DRAWN)
 			device.writeBuffer(own[i], 0, instances.fields[i].sub(0, instances.length * Instances.stride(i)));
 		for (run in draw.runs)
 			if (run.texture != null)
 				run.texture.upload(device);
+	}
+
+	// Makes a zeroed buffer of the tween field for `capacity` instances, and puts it in the sets that have buffers.
+	function growZeros(capacity:Int):Void {
+		for (z in zeros)
+			gpu.retire(z);
+		zeros.resize(0);
+		zeroCapacity = capacity;
+		for (field in Instances.DRAWN...Instances.FIELDS) {
+			var size = capacity * Instances.stride(field);
+			var z = device.createBuffer({size: size, usage: Vertex});
+			var empty = Bytes.alloc(size);
+			empty.fill(0, size, 0);
+			device.writeBuffer(z, 0, empty);
+			zeros.push(z);
+		}
+		for (own in buffers)
+			if (own.length == Instances.FIELDS)
+				for (k in 0...zeros.length)
+					own[Instances.DRAWN + k] = zeros[k];
 	}
 
 	function uploadSprites():Void {
@@ -153,6 +184,8 @@ class Renderer {
 		view.pass.enabled = draw.instances.length > 0 || sprites.length > 0;
 		camera.writeMatrix(width, height, matrix);
 		params.setFloat(Shader.PARAMS_flags, camera.yDown() ? 1 : 0);
+		params.setFloat(Shader.PARAMS_clock, sprites.seconds());
+		params.setFloat(Shader.PARAMS_clock + 4, sprites.frames());
 		shown++;
 		for (group in sprites.groups)
 			if (group.layer & camera.layers != 0 && group.instances.length > 0)
@@ -295,7 +328,16 @@ class Renderer {
 				field(Shader.INPUT_xform, Instances.XFORM),
 				field(Shader.INPUT_shape, Instances.SHAPE),
 				field(Shader.INPUT_radius, Instances.RADIUS),
-				field(Shader.INPUT_border, Instances.BORDER)
+				field(Shader.INPUT_border, Instances.BORDER),
+				{
+					stride: Instances.stride(Instances.TWEEN),
+					perInstance: true,
+					attributes: [
+						{location: Shader.INPUT_motion, format: Float32x4, offset: 0},
+						{location: Shader.INPUT_timing, format: Float32x4, offset: 16},
+						{location: Shader.INPUT_fade, format: Unorm8x4, offset: 32}
+					]
+				}
 			]
 		});
 		pipelines.set(key, pipeline);

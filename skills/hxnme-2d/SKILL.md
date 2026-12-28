@@ -51,6 +51,18 @@ sprites.xOf(s); sprites.yOf(s); sprites.exists(s); sprites.remove(s);
 var t:Sprite = sprites.addText(label, x, y, color, alpha, angle);   // glyphs kept; move, turn, tint, remove
 ```
 
+Tween a sprite on the GPU with `tween`. The store uploads it once, and the
+vertex shader computes each frame, so tweening sprites cost no upload:
+
+```haxe
+sprites.tween(s, {x: 100, y: 40, width: 32, height: 32, turn: Math.PI, color: 0xFF0000, alpha: 0}, seconds,
+	{ease: BackOut, delay: 0.2, repeat: -1, yoyo: true, frames: false});   // any subset of each
+sprites.tweening(s); sprites.widthOf(s); sprites.heightOf(s);   // xOf, yOf and these give the shown value
+// move, resize, turn and tint stop the tween where it is. Texts tween x, y, color and alpha.
+@:system(Update, after = hxn.me.render2d.SpriteSystems)
+static function done(finished:Res<Events<SpriteTweenFinished>>) for (e in finished) trace(e.sprite);
+```
+
 Lay out text with `ResMut<Typesetter>` (hxn-text). Keep the `Text` and
 change its string with `set`. It lays itself out again only when the
 string, the display's scale or the atlases change:
@@ -105,6 +117,16 @@ Rules:
 - `Shader` keeps only the vertex and fragment stages. Put new shader
   functions in a module of functions that `Shader` brings in with hxnsl's
   `@:import`, as `Sdf` and `Slice` are.
+- Each tween is the `TWEEN` field of `Instances`: the end rectangle
+  (`MOTION`), the timing (`TIMING`: start, duration, mode, turn) and the end
+  color (`FADE`), interleaved in one 36-byte vertex buffer, because a
+  pipeline takes at most 8. The mode is the curve number plus 32 times the
+  flags 1 tween, 2 frames, 4 yoyo, 8 repeats. The `clock` uniform holds the
+  seconds and frames of `Sprites`, which reads `Time` live. `Draw` binds a
+  shared zeroed buffer for `TWEEN`. `Eases` in hxnme-gpu holds the curves
+  as an hxnsl module, and `Shares` holds the same math on the CPU. The
+  store ends a tween in `SpriteSystems.settle` by writing its end values
+  back, so the shader never runs past an end.
 
 ## Checks
 
