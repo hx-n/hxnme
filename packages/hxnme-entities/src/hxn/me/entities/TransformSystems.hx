@@ -49,6 +49,13 @@ class TransformSystems {
 				for (child in children.get(e.entity).children.list)
 					top = push(pending, top, child);
 		}
+		if (top > 0)
+			descend(pending, top, nested, globals, parents, children);
+	}
+
+	// Walks the descendants of the roots, a parent before its children.
+	static function descend(pending:Array<Entity>, top:Int, nested:Query<Transform, Mut<GlobalTransform>, With<Parent>>,
+			globals:Query<Mut<GlobalTransform>>, parents:Query<Parent>, children:Query<Children>) {
 		while (top > 0) {
 			var entity = pending[--top];
 			if (nested.contains(entity)) {
