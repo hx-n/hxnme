@@ -338,3 +338,10 @@ cd tests/scenes && hxn check hl cpp cppia app.hxml --vm ash
 cd tests/scene-assets && hxn check hl cpp cppia app.hxml --vm ash
 cd tests && haxe entity-errors.hxml
 ```
+
+`bench` measures the time to spawn, visit and despawn one entity. Close
+other programs, and run it on one runtime at a time:
+
+```
+cd bench && hxn run cpp app.hxml
+```

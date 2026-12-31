@@ -1,0 +1,5 @@
+# The entities plugin of this checkout. The rate is high so that the frames do not wait.
+plugins = [".."]
+
+[app]
+rate = 1000
