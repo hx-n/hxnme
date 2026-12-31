@@ -1,0 +1,9 @@
+{"entities": [
+	{"id": "score", "components": {"Score": {}}},
+	{"id": "player", "components": {"Player": {"speed": 320}, "Transform": {"x": 0, "y": 0}}},
+	{"id": "gem1", "components": {"Gem": {"points": 1}, "Transform": {"x": -140, "y": 90}}},
+	{"id": "gem2", "components": {"Gem": {"points": 1}, "Transform": {"x": 140, "y": 90}}},
+	{"id": "gem3", "components": {"Gem": {"points": 1}, "Transform": {"x": -90, "y": -120}}},
+	{"id": "gem4", "components": {"Gem": {"points": 1}, "Transform": {"x": 90, "y": -120}}},
+	{"id": "gem5", "components": {"Gem": {"points": 1}, "Transform": {"x": 0, "y": 160}}}
+]}

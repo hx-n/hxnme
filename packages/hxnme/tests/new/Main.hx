@@ -15,8 +15,8 @@ class Main {
 		FileSystem.createDirectory(out);
 		@:privateAccess hxn.me.cli.Tool.create("my-game", out, Path.join([here(), "..", ".."]));
 		var game = Path.join([out, "my-game"]);
-		for (file in [".gitignore", "hxnme.toml", "app.hxml", "Main.hx", "Game.hx", "GameAssets.hx", "Action.hx", "assets/sheet.png", "assets/sheet.json",
-			"assets/font.ttf", "licenses/NotoSans-OFL.txt"])
+		for (file in [".gitignore", "hxnme.toml", "app.hxml", "Main.hx", "Game.hx", "GameAssets.hx", "Action.hx", "Components.hx", "Floor.hx", "assets/sheet.png",
+			"assets/sheet.json", "assets/level.json", "assets/collect.wav", "assets/theme.wav", "assets/font.ttf", "licenses/NotoSans-OFL.txt"])
 			expect('$file is there', FileSystem.exists(Path.join([game, file])));
 		var toml = File.getContent(Path.join([game, "hxnme.toml"]));
 		expect("the app id is the name", toml.indexOf('id = "my-game"') >= 0);

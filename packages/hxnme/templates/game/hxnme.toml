@@ -1,4 +1,7 @@
-plugins = ["hxnme-window", "hxnme-input", "hxnme-gpu", "hxnme-2d"]
+plugins = [
+	"hxnme-window", "hxnme-input", "hxnme-gpu", "hxnme-2d",
+	"hxnme-entities", "hxnme-tween", "hxnme-audio"
+]
 
 [app]
 id = "{{id}}"

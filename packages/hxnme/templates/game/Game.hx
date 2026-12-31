@@ -1,9 +1,17 @@
+import Components;
 import hxn.me.Asset;
 import hxn.me.Assets;
 import hxn.me.Display;
 import hxn.me.Res;
 import hxn.me.ResMut;
 import hxn.me.Time;
+import hxn.me.audio.Audio;
+import hxn.me.audio.Sound;
+import hxn.me.entities.Commands;
+import hxn.me.entities.Mut;
+import hxn.me.entities.Query;
+import hxn.me.entities.Scene;
+import hxn.me.entities.Transform;
 import hxn.me.gpu.Camera;
 import hxn.me.gpu.Cameras;
 import hxn.me.input.Input;
@@ -12,6 +20,7 @@ import hxn.me.render2d.Draw;
 import hxn.me.render2d.Shadow;
 import hxn.me.render2d.Text;
 import hxn.me.render2d.Typesetter;
+import hxn.me.tween.Tweens;
 import hxn.text.Font;
 
 /**
@@ -19,17 +28,19 @@ import hxn.text.Font;
 	arrow keys or the left stick of a gamepad, and collects the gems. On a
 	touch screen, or with the mouse button held, the player moves toward the
 	finger or the cursor. R, the Start button of the gamepad, or a tap on the
-	score starts the game again. The floor fills the
-	window, or the screen of a mobile device, with one unit for each logical
-	pixel and y up. The player, the gems and the score stay in the display's
-	safe area, clear of a notch and the home indicator. A screen camera draws
-	the score over the floor.
+	score starts the game again.
+
+	The player, the gems and the score are entities. `assets/level.json`
+	lists them, and `Components.hx` declares their components. The floor
+	fills the window, or the screen of a mobile device, with one unit for each
+	logical pixel. The player, the gems and the score stay in the display's
+	safe area, clear of a notch and the home indicator.
 **/
 class Game {
-	static inline final SPEED = 320.0;
-	static inline final GEMS = 5;
 	// The player collects a gem when the player's center comes this near to the gem's center.
 	static inline final REACH = 26.0;
+	// The least distance from a gem to the edges of the safe area.
+	static inline final MARGIN = 40.0;
 	// The score is on this layer, which the screen camera draws over the world.
 	static inline final HUD = 2;
 	// The score panel's size, in logical pixels.
@@ -41,121 +52,149 @@ class Game {
 
 	static var sheet:Null<Asset<GameAssetsSheetAtlas>>;
 	static var font:Null<Asset<Font>>;
+	static var level:Null<Asset<Scene>>;
+	static var collected:Null<Asset<Sound>>;
+	static var spawned = false;
 	static var label:Null<Text>;
-	// These hold the size of the floor and the bounds of the safe area in it, which `fit` takes from the display in each frame.
-	static var width = 0.0;
-	static var height = 0.0;
-	static var left = 0.0;
-	static var right = 0.0;
-	static var bottom = 0.0;
-	static var top = 0.0;
-	static var x = 0.0;
-	static var y = 0.0;
-	static var score = 0;
+	// The score that the label shows.
+	static var shown = 0;
 	// True while the pointer is down, if it went down outside the score panel.
 	static var steering = false;
-	// Holds the centers of the gems, as pairs of x and y.
-	static final gems:Array<Float> = [];
 
 	@:system(Start)
-	static function setup(cameras:ResMut<Cameras>, assets:ResMut<Assets>, display:Res<Display>) {
-		fit(cameras, display);
-		x = (left + right) / 2;
-		y = (bottom + top) / 2;
+	static function setup(cameras:ResMut<Cameras>, assets:ResMut<Assets>, audio:ResMut<Audio>) {
 		var hud = new Camera();
 		hud.projection = Screen;
 		hud.layers = HUD;
 		hud.order = 1;
 		cameras.add(hud);
-		var store:Assets = assets;
+		var store:Assets = assets, player:Audio = audio;
 		store.load(GameAssets.Sheet).then(a -> sheet = a);
 		store.load(GameAssets.Ui).then(f -> font = f);
-		for (_ in 0...GEMS) {
-			gems.push(0);
-			gems.push(0);
-		}
-		for (i in 0...GEMS)
-			place(i);
-	}
-
-	@:system(Update)
-	static function play(input:Res<Input<Action>>, pointer:Res<Pointer>, display:Res<Display>, time:Res<Time>, typesetter:ResMut<Typesetter>) {
-		if (font != null && label == null)
-			label = (typesetter : Typesetter).text(font.value, 'Score $score', {size: 24});
-		// The pointer is in physical pixels from the top left corner. Divided by the scale, it is in the screen camera's logical pixels.
-		var px = pointer.x / display.scale, py = pointer.y / display.scale;
-		if (pointer.pressed) {
-			var hudX = panelX(display), hudY = panelY(display);
-			steering = !(px >= hudX && px <= hudX + PANEL_WIDTH && py >= hudY && py <= hudY + PANEL_HEIGHT);
-			if (!steering)
-				setScore(0);
-		}
-		if (!pointer.down)
-			steering = false;
-		if (input.pressed(Restart))
-			setScore(0);
-		var dx = clamp(input.value(MoveX)), dy = -clamp(input.value(MoveY));
-		if (dx == 0 && dy == 0 && steering) {
-			// Moves at full speed toward the point under the pointer, and stops on it.
-			var ex = px - x, ey = height - py - y;
-			var distance = Math.sqrt(ex * ex + ey * ey);
-			if (distance > 0.5) {
-				var f = Math.min(1, distance / (SPEED * time.delta)) / distance;
-				dx = ex * f;
-				dy = ey * f;
-			}
-		}
-		var length = Math.sqrt(dx * dx + dy * dy);
-		if (length > 1) {
-			dx /= length;
-			dy /= length;
-		}
-		x = Math.max(left + 16, Math.min(right - 16, x + dx * SPEED * time.delta));
-		y = Math.max(bottom + 16, Math.min(top - 16, y + dy * SPEED * time.delta));
-		for (i in 0...GEMS)
-			if (Math.abs(gems[i * 2] - x) < REACH && Math.abs(gems[i * 2 + 1] - y) < REACH) {
-				setScore(score + 1);
-				place(i);
-			}
+		store.load(GameAssets.Level).then(a -> level = a);
+		store.load(GameAssets.Collect).then(a -> collected = a);
+		store.load(GameAssets.Theme).then(a -> player.playMusic(a.value, {gain: 0.5, fade: 1}));
 	}
 
 	// Makes the floor the size of the display, and moves the gems that a smaller safe area leaves out back into it.
 	@:system(Begin)
-	static function fit(cameras:ResMut<Cameras>, display:Res<Display>) {
+	static function fit(floor:ResMut<Floor>, display:Res<Display>, gems:Query<Gem, Mut<Transform>>) {
 		var scale = display.scale;
-		width = display.width / scale;
-		height = display.height / scale;
+		floor.width = display.width / scale;
+		floor.height = display.height / scale;
 		// The world has y up, so the bottom inset is at the smallest y.
-		left = display.safeLeft / scale;
-		right = width - display.safeRight / scale;
-		bottom = display.safeBottom / scale;
-		top = height - display.safeTop / scale;
-		var main = cameras.main;
-		main.x = width / 2;
-		main.y = height / 2;
-		for (i in 0...Std.int(gems.length / 2))
-			if (gems[i * 2] < left + 40 || gems[i * 2] > right - 40 || gems[i * 2 + 1] < bottom + 40 || gems[i * 2 + 1] > top - 40)
-				place(i);
+		floor.left = display.safeLeft / scale - floor.width / 2;
+		floor.right = floor.width / 2 - display.safeRight / scale;
+		floor.bottom = display.safeBottom / scale - floor.height / 2;
+		floor.top = floor.height / 2 - display.safeTop / scale;
+		for (e in gems)
+			if (!floor.contains(e.transform.x, e.transform.y, MARGIN)) {
+				e.transform.x = floor.randomX(MARGIN);
+				e.transform.y = floor.randomY(MARGIN);
+			}
 	}
 
-	// Draws the floor, the gems, the player and the score in each frame, in that order.
-	@:system(Update, after = Game.play)
-	static function draw(draw:ResMut<Draw>, display:Res<Display>) {
+	// Spawns the entities of the level after it loads.
+	@:system(Update)
+	static function spawn(commands:Commands) {
+		if (level == null || spawned)
+			return;
+		commands.spawnScene(level.value);
+		spawned = true;
+	}
+
+	@:system(Update, after = Game.spawn)
+	static function move(players:Query<Player, Mut<Transform>>, input:Res<Input<Action>>, pointer:Res<Pointer>, display:Res<Display>, floor:Res<Floor>,
+			time:Res<Time>) {
+		// The pointer is in physical pixels from the top left corner. Divided by the scale, it is in the screen camera's logical pixels.
+		var px = pointer.x / display.scale, py = pointer.y / display.scale;
+		if (pointer.pressed)
+			steering = !onPanel(px, py, display);
+		if (!pointer.down)
+			steering = false;
+		for (e in players) {
+			var step = e.player.speed * time.delta;
+			var dx = clamp(input.value(MoveX)), dy = -clamp(input.value(MoveY));
+			if (dx == 0 && dy == 0 && steering) {
+				// Moves at full speed toward the point under the pointer, and stops on it.
+				var ex = px - floor.width / 2 - e.transform.x, ey = floor.height / 2 - py - e.transform.y;
+				var distance = Math.sqrt(ex * ex + ey * ey);
+				if (distance > 0.5) {
+					var f = Math.min(1, distance / step) / distance;
+					dx = ex * f;
+					dy = ey * f;
+				}
+			}
+			var length = Math.sqrt(dx * dx + dy * dy);
+			if (length > 1) {
+				dx /= length;
+				dy /= length;
+			}
+			e.transform.x = Math.max(floor.left + 16, Math.min(floor.right - 16, e.transform.x + dx * step));
+			e.transform.y = Math.max(floor.bottom + 16, Math.min(floor.top - 16, e.transform.y + dy * step));
+		}
+	}
+
+	// Adds the points of each gem that a player touches, and moves the gem to another place, where it grows from nothing.
+	@:system(Update, after = Game.move)
+	static function collect(players:Query<Player, Transform>, gems:Query<Gem, Mut<Transform>>, scores:Query<Mut<Score>>, floor:Res<Floor>, tweens:Tweens,
+			audio:ResMut<Audio>) {
+		for (p in players)
+			for (g in gems)
+				if (Math.abs(g.transform.x - p.transform.x) < REACH && Math.abs(g.transform.y - p.transform.y) < REACH) {
+					for (s in scores)
+						s.score.points += g.gem.points;
+					g.transform.x = floor.randomX(MARGIN);
+					g.transform.y = floor.randomY(MARGIN);
+					g.transform.sx = 0;
+					g.transform.sy = 0;
+					tweens.to(g.entity, Transform({sx: 1, sy: 1}), 0.4, {ease: BackOut});
+					if (collected != null)
+						audio.play(collected.value, {rate: 0.95 + Math.random() * 0.1});
+				}
+	}
+
+	@:system(Update, after = Game.collect)
+	static function restart(scores:Query<Mut<Score>>, input:Res<Input<Action>>, pointer:Res<Pointer>, display:Res<Display>) {
+		var tapped = pointer.pressed && onPanel(pointer.x / display.scale, pointer.y / display.scale, display);
+		if (tapped || input.pressed(Restart))
+			for (s in scores)
+				s.score.points = 0;
+	}
+
+	// Draws the floor, the gems and the players in each frame, in that order.
+	@:system(Update, after = [Game.restart, hxn.me.tween.TweenSystems])
+	static function draw(draw:ResMut<Draw>, floor:Res<Floor>, gems:Query<Gem, Transform>, players:Query<Player, Transform>) {
 		var d:Draw = draw;
 		d.layer = 1;
-		d.rect(0, 0, width, height, 0x1B2430);
+		d.rect(-floor.width / 2, -floor.height / 2, floor.width, floor.height, 0x1B2430);
 		if (sheet == null)
 			return;
 		// The atlas has a property for each region of sheet.json. Each region has its pivot at its center.
-		var atlas = sheet.value;
-		for (i in 0...GEMS)
-			d.region(atlas.gem, gems[i * 2], gems[i * 2 + 1], gemGround);
-		d.region(atlas.player, x, y, ground);
+		var gem = sheet.value.gem, player = sheet.value.player;
+		for (e in gems)
+			d.region(gem, e.transform.x, e.transform.y, gemGround, gem.width * e.transform.sx, gem.height * e.transform.sy);
+		for (e in players)
+			d.region(player, e.transform.x, e.transform.y, ground);
+	}
+
+	// Draws the score on its panel.
+	@:system(Update, after = Game.draw)
+	static function hud(draw:ResMut<Draw>, display:Res<Display>, scores:Query<Score>, typesetter:ResMut<Typesetter>) {
+		if (sheet == null || font == null)
+			return;
+		var d:Draw = draw;
 		d.layer = HUD;
-		var hudX = panelX(display), hudY = panelY(display);
-		d.regionSlice(atlas.panel, hudX, hudY, PANEL_WIDTH, PANEL_HEIGHT);
-		if (label != null)
-			d.text(label, hudX + 16, hudY + 10, 0xF1F5F9);
+		var x = panelX(display), y = panelY(display);
+		d.regionSlice(sheet.value.panel, x, y, PANEL_WIDTH, PANEL_HEIGHT);
+		for (s in scores) {
+			if (label == null)
+				label = (typesetter : Typesetter).text(font.value, 'Score ${s.score.points}', {size: 24});
+			else if (shown != s.score.points)
+				label.set('Score ${s.score.points}');
+			shown = s.score.points;
+			d.text(label, x + 16, y + 10, 0xF1F5F9);
+		}
 	}
 
 	// The score panel's top left corner. The screen camera has y down, from the top left corner of the display.
@@ -165,16 +204,9 @@ class Game {
 	static function panelY(display:Display):Float
 		return display.safeTop / display.scale + 16;
 
-	static function setScore(value:Int) {
-		score = value;
-		if (label != null)
-			label.set('Score $score');
-	}
-
-	// Moves gem `i` to a random place in the safe area, away from its edges.
-	static function place(i:Int) {
-		gems[i * 2] = left + 40 + Math.random() * Math.max(0, right - left - 80);
-		gems[i * 2 + 1] = bottom + 40 + Math.random() * Math.max(0, top - bottom - 80);
+	static function onPanel(x:Float, y:Float, display:Display):Bool {
+		var left = panelX(display), top = panelY(display);
+		return x >= left && x <= left + PANEL_WIDTH && y >= top && y <= top + PANEL_HEIGHT;
 	}
 
 	static function clamp(v:Float):Float

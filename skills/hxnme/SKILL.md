@@ -12,8 +12,9 @@ compile time.
 
 ## Creating an app
 
-`hxn me new <name>` creates a small game (window, input, GPU and 2D plugins,
-an atlas and a font declared in `GameAssets`) in `<name>/`. Run it with
+`hxn me new <name>` creates a small game in `<name>/`. Its player, gems and
+score are entities from `assets/level.json`, and it uses the tween and audio
+plugins too. Run it with
 `hxn run hl app.hxml`, or with `hxn me dev` for hot reload of its code and
 assets on Ash. `app.frames` in `hxnme.toml` stops an app after that
 many frames, for unattended checks.

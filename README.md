@@ -19,8 +19,8 @@ that they need.
 ## Getting started
 
 `hxn me new <name>` creates a small 2D game in a new directory. The game
-uses the window, input, GPU and 2D plugins, and loads an atlas and a font
-from its assets:
+uses the window, input, GPU, 2D, entities, tween and audio plugins, and
+loads its level, graphics, sounds and music from its assets:
 
 ```
 hxn me new my-game
