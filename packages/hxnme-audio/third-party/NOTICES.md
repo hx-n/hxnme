@@ -10,4 +10,4 @@ builds on, such as CPAL, in its own `third-party/` directory.
 
 | Dependency | Declared license | License and notices |
 |---|---|---|
-| hxn-audio 0.1.3 | Apache-2.0 | [LICENSE](licenses/hxn-audio-0.1.3/LICENSE) |
+| hxn-audio 0.1.4 | Apache-2.0 | [LICENSE](licenses/hxn-audio-0.1.4/LICENSE) |
