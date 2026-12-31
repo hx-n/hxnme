@@ -215,7 +215,7 @@ duration. Keep it in a resource or a field. It has `elapsed`, `remaining`,
 `progress`, `done` (a timer that does not repeat ended), `paused` and
 `reset()`. `hxn.me.math.Ease` holds easing curves, such as
 `Ease.QuadOut.apply(progress)`. To animate component fields, use the
-hxnme-tween plugin.
+hxnme-tween plugin. To play sounds and music, use the hxnme-audio plugin.
 
 The host paces the frames and calls `loop.frame(seconds)` on the
 `hxn.me.AppLoop`. It is the service `hxn.me.Host`. Plugins provide it with

@@ -68,7 +68,7 @@ runs:
           drivers="$drivers hxn-gpu-webgpu:0.3.7 hxn-gpu-webgl2:0.3.6"
         fi
         for lib in format:3.8.0 hashlink:1.15.0 ash-simd:0.1.1 hxnsl:0.2.1 hxn-file:0.3.3 hxn-assets:0.3.3 \
-          hxn-text:0.1.2 hxn-window:0.2.6 hxn-gpu:0.2.7 hxn-graphdb:0.1.2 $drivers; do
+          hxn-text:0.1.2 hxn-audio:0.1.3 hxn-window:0.2.6 hxn-gpu:0.2.7 hxn-graphdb:0.1.2 $drivers; do
           haxelib install "${lib%%:*}" "${lib##*:}" --always --skip-dependencies
         done
         haxelib dev hxn "$RUNNER_TEMP/hxn"
@@ -123,6 +123,10 @@ runs:
         sudo apt-get update
         sudo apt-get install -y libvulkan1 mesa-vulkan-drivers libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri \
           libxkbcommon-x11-0 libxcursor1 libxrandr2 libxi6 libudev-dev xvfb xauth
+    # hxn-audio plays through ALSA, and an hxcpp program links to it.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libasound2-dev
     # Stock HashLink 1.15, with fmt.hdll, which hxn-assets uses to decode PNG files.
     # HashLink's JIT has no arm64 build, so it runs on the Linux and Windows runners.
     - if: inputs.hashlink == 'true' && runner.os == 'Linux'

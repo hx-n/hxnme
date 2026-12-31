@@ -90,6 +90,12 @@ jobs:
         with:
           directory: packages/hxnme-tween/tests/tweens
           runtime: ${{ inputs.runtime }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-audio/tests/sounds
+        uses: ./.github/actions/check
+        with:
+          directory: packages/hxnme-audio/tests/sounds
+          runtime: ${{ inputs.runtime }}
       # The check above compiled the app, so its seed is under bin. The query runs on Ash.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxn me graph

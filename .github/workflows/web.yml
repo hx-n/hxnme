@@ -93,6 +93,12 @@ jobs:
           directory: packages/hxnme-tween/tests/tweens
           threads: ${{ matrix.threads }}
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-audio/tests/sounds
+        uses: ./.github/actions/web-check
+        with:
+          directory: packages/hxnme-audio/tests/sounds
+          threads: ${{ matrix.threads }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/web-check
         with:

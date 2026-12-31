@@ -1,0 +1,29 @@
+{
+  "name": "hxnme-audio",
+  "version": "0.0.1",
+  "license": "Apache",
+  "url": "https://github.com/hx-n/hxnme",
+  "description": "Sound effects, streamed music and mixer buses for hxnme apps",
+  "contributors": [
+    "darmie"
+  ],
+  "releasenote": "Sound effects, streamed music with fades, and mixer buses.",
+  "classPath": "src",
+  "dependencies": {
+    "hxnme": "",
+    "hxn-audio": ""
+  },
+  "tags": [
+    "hashlink",
+    "hxcpp",
+    "native",
+    "cppia",
+    "wasm",
+    "cross",
+    "engine",
+    "audio",
+    "sound",
+    "music"
+  ],
+  "hxnme": {"plugin": "hxn.me.audio.AudioPlugin"}
+}

@@ -101,6 +101,12 @@ jobs:
           runtime: ${{ matrix.runtime }}
           directory: packages/hxnme-tween/tests/tweens
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        name: hxnme-audio/tests/sounds
+        uses: ./.github/actions/ios-check
+        with:
+          runtime: ${{ matrix.runtime }}
+          directory: packages/hxnme-audio/tests/sounds
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         name: hxnme/tests/loop
         uses: ./.github/actions/ios-check
         with:

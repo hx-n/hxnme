@@ -1,0 +1,10 @@
+# The audio plugin of this checkout, on the headless host. The sounds play into nothing, so the check needs no audio device.
+plugins = ["../.."]
+
+[app]
+id = "hxnme-audio-check"
+rate = 120
+
+[audio]
+device = false
+voices = 2
