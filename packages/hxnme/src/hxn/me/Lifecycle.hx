@@ -2,9 +2,10 @@ package hxn.me;
 
 /**
 	`Lifecycle` holds the state of the app. It is a kernel resource. The host
-	sets `suspended`, `visible` and `focused` from the platform. While the
-	app is suspended, the loop runs no phase. Systems call `quit` to stop the
-	app after the current frame.
+	sets `suspended`, `visible` and `focused` from the platform. When the app
+	is suspended, the loop runs the `Suspend` phase, and then no frame until
+	the app resumes. Systems call `quit` to stop the app after the current
+	frame.
 **/
 class Lifecycle {
 	/** False after a system calls `quit`, or after the platform closes the app. **/

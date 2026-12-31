@@ -29,6 +29,14 @@ Each frame runs its phases in this order:
 | `Update` | One time in each frame. |
 | `Render` | One time in each frame, after `Update`. Rendering plugins draw the frame in this phase. |
 
+Two phases run between frames, when the platform moves the app to the
+background and back, as Android and iOS do:
+
+| Phase | Runs |
+|---|---|
+| `Suspend` | One time when the app goes to the background. No frame runs until `Resume`. Save the game here, because the platform can close the app before it comes back. |
+| `Resume` | One time when the app comes back, before `Begin` of the next frame. |
+
 | Key | Meaning |
 |---|---|
 | `after`, `before` | One name, or an array of names. Each name is a system (`move`, `Movement.move`) or a class of systems (`Movement`, `game.Movement`). For a class, the constraint applies to each of its systems in the same phase. |

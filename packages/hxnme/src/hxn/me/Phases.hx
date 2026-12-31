@@ -8,4 +8,6 @@ interface Phases {
 	function update():Void;
 	function render():Void;
 	function end():Void;
+	function suspend():Void;
+	function resume():Void;
 }

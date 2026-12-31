@@ -51,8 +51,8 @@ private typedef System = {
 	passes their classes. The systems of one class keep their declaration order.
 **/
 class Scheduler {
-	// Lists the phases of hxn.me.Phase, in the order that they run.
-	static final PHASES = ["Start", "Begin", "Fixed", "Update", "Render"];
+	// Lists the phases of hxn.me.Phase: those of a frame in the order that they run, then those between frames.
+	static final PHASES = ["Start", "Begin", "Fixed", "Update", "Render", "Suspend", "Resume"];
 
 	// Lists the resources that every schedule has, and the public fields that hold them.
 	static final KERNEL = [

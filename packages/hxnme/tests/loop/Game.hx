@@ -11,6 +11,16 @@ class Game {
 		Sys.println('start: ${display.width} x ${display.height} at scale ${display.scale}');
 	}
 
+	@:system(Suspend)
+	static function sleep(time:Res<Time>) {
+		Sys.println('suspended after ${ms(time.elapsed)} ms');
+	}
+
+	@:system(Resume)
+	static function wake(time:Res<Time>) {
+		Sys.println('resumed at ${ms(time.elapsed)} ms');
+	}
+
 	@:system(Fixed)
 	static function step(time:Res<Time>) {
 		Sys.println('  fixed step ${time.steps}: ${ms(time.fixedElapsed)} ms');

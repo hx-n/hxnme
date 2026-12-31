@@ -198,6 +198,10 @@ class WindowPlugin {
 				visible = !occluded;
 			case Suspended:
 				suspended = true;
+				loop.lifecycle.set(suspended, visible, focused);
+				// Runs the Suspend phase, because no frame runs until the platform resumes the app.
+				loop.frame(0);
+				return;
 			case Resumed:
 				suspended = false;
 			case _:

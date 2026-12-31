@@ -6,9 +6,10 @@ package hxn.me;
 	frame then runs `Begin`, advances `Time`, runs `Fixed` once for each fixed
 	step that the frame completes, and runs `Update` and `Render`. Then it
 	clears the event queues. If the number of steps is close to a whole
-	number, `SNAP` rounds it to that number. While the app is suspended, a
-	frame runs no phase and does not advance `Time`. At the start of each
-	frame, `hxn.Loop.sync` delivers the results of native libraries.
+	number, `SNAP` rounds it to that number. The first frame after the host
+	suspends the app runs only `Suspend`. While the app is suspended, the other
+	frames run no phase, and `Time` does not advance. The first frame after
+	that runs `Resume` before `Begin`. At the start of each frame, `hxn.Loop.sync` delivers the results of native libraries.
 **/
 class AppLoop {
 	/** The largest number of fixed steps that one frame runs. Slower frames drop the steps after these. **/
@@ -38,6 +39,7 @@ class AppLoop {
 
 	final phases:Phases;
 	var started = false;
+	var suspended = false;
 	var pending = 0.0;
 
 	public function new(phases:Phases, time:Time, lifecycle:Lifecycle, display:Display) {
@@ -63,7 +65,14 @@ class AppLoop {
 			started = true;
 			phases.start();
 		}
-		if (!lifecycle.running || lifecycle.suspended)
+		if (lifecycle.suspended != suspended) {
+			suspended = lifecycle.suspended;
+			if (suspended)
+				phases.suspend();
+			else
+				phases.resume();
+		}
+		if (!lifecycle.running || suspended)
 			return lifecycle.running;
 		phases.begin();
 		@:privateAccess {
