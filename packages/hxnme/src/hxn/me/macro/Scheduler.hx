@@ -130,6 +130,7 @@ class Scheduler {
 		for (i => system in systems)
 			system.index = i;
 		define(systems);
+		Effects.check([for (s in systems) {id: s.id, owner: s.owner, name: s.name}]);
 		return macro new hxn.me.Schedule();
 	}
 
@@ -427,6 +428,75 @@ class Scheduler {
 		}
 	}
 
+	// Returns the systems that each system must follow, by the index of the system.
+	static function constraints(systems:Array<System>):Map<Int, Array<System>> {
+		var after = new Map<Int, Array<System>>();
+		for (s in systems)
+			after.set(s.index, []);
+		for (s in systems) {
+			for (ref in s.after)
+				for (other in resolve(ref, s, systems))
+					after.get(s.index).push(other);
+			for (ref in s.before)
+				for (other in resolve(ref, s, systems))
+					after.get(other.index).push(s);
+		}
+		return after;
+	}
+
+	// Returns the names of what `system` reads and writes. `deferred` holds the writes that
+	// only its parameters make, after the system returns.
+	static function accessOf(system:System):{reads:Array<String>, writes:Array<String>, deferred:Array<String>} {
+		var reads = [], writes = [], direct = [], deferred = [];
+		function note(names:Array<String>, name:String)
+			if (!names.contains(name))
+				names.push(name);
+		for (p in system.params)
+			if (p.parameter == null) {
+				note(p.write ? writes : reads, p.key);
+				if (p.write)
+					note(direct, p.key);
+			} else {
+				for (name in p.parameter.reads)
+					note(reads, name);
+				for (name in p.parameter.writes) {
+					note(writes, name);
+					note(p.parameter.after == null ? direct : deferred, name);
+				}
+			}
+		return {reads: reads, writes: writes, deferred: deferred.filter(name -> !direct.contains(name))};
+	}
+
+	// Warns about each two systems of a phase where one writes what the other reads or writes,
+	// and no constraint orders them. `systems` is in run order. The systems of one class keep
+	// their declaration order, so they need no constraint.
+	static function warnUnordered(systems:Array<System>, after:Map<Int, Array<System>>) {
+		var access = [for (s in systems) s.index => accessOf(s)];
+		// The systems that come before each system through any number of constraints.
+		var earlier = new Map<Int, Array<Int>>();
+		for (then in systems) {
+			var known = [];
+			for (other in after.get(then.index))
+				for (index in [other.index].concat(earlier.get(other.index)))
+					if (!known.contains(index))
+						known.push(index);
+			earlier.set(then.index, known);
+		}
+		for (i => first in systems)
+			for (then in systems.slice(i + 1)) {
+				if (first.owner == then.owner || earlier.get(then.index).contains(first.index))
+					continue;
+				var a = access.get(first.index), b = access.get(then.index);
+				var shared = a.writes.filter(name -> (b.reads.contains(name) || b.writes.contains(name))
+					&& !(a.deferred.contains(name) && b.deferred.contains(name)));
+				for (name in a.reads)
+					if (b.writes.contains(name) && !shared.contains(name))
+						shared.push(name);
+				if (shared.length > 0)
+					Context.warning('${then.id} and ${first.id} both use ${shared.join(", ")}, and no constraint orders them: ${first.id} runs first', then.pos);
+			}
+	}
+
 	static function define(systems:Array<System>) {
 		var pos = Context.currentPos();
 		var resources:Array<Param> = [];
@@ -514,10 +584,13 @@ class Scheduler {
 			pos: pos,
 		});
 		var ordered = new Map<String, Array<System>>();
+		var after = constraints(systems);
 		for (phase in PHASES) {
 			var calls:Array<Expr> = [];
 			var lines = [];
 			ordered.set(phase, order(phase, systems));
+			if (Effects.reported())
+				warnUnordered(ordered.get(phase), after);
 			for (s in ordered.get(phase)) {
 				var args = [for (p in s.params) macro $i{names.get(p.key)}];
 				calls.push(macro $p{s.owner.split(".").concat([s.name])}($a{args}));
@@ -526,21 +599,9 @@ class Scheduler {
 						var method = p.parameter.after;
 						calls.push(macro $i{names.get(p.key)}.$method());
 					}
-				var reads = [], writes = [];
-				function note(names:Array<String>, name:String)
-					if (!names.contains(name))
-						names.push(name);
-				for (p in s.params)
-					if (p.parameter == null)
-						note(p.write ? writes : reads, p.key);
-					else {
-						for (name in p.parameter.reads)
-							note(reads, name);
-						for (name in p.parameter.writes)
-							note(writes, name);
-					}
+				var access = accessOf(s);
 				var described = s.description == null ? "" : '. ${s.description}';
-				lines.push('\t${s.id}: reads ${list(reads)}, writes ${list(writes)}$described');
+				lines.push('\t${s.id}: reads ${list(access.reads)}, writes ${list(access.writes)}$described');
 			}
 			fields.push({
 				name: phase.charAt(0).toLowerCase() + phase.substr(1),
@@ -600,23 +661,13 @@ class Scheduler {
 		for (i in 0...PHASES.length)
 			nodes.push({schema: "Phase", id: PHASES[i], facts: {position: i}, links: {}});
 		var edges:Array<String> = [];
-		var after = new Map<Int, Array<String>>();
-		for (s in systems)
-			after.set(s.index, []);
-		for (s in systems) {
-			for (ref in s.after)
-				for (other in resolve(ref, s, systems))
-					after.get(s.index).push(other.id);
-			for (ref in s.before)
-				for (other in resolve(ref, s, systems))
-					after.get(other.index).push(s.id);
-		}
+		var after = constraints(systems);
 		for (phase in PHASES) {
 			var list = ordered.get(phase);
 			for (i in 0...list.length) {
 				var s = list[i];
 				var reads = [], writes = [];
-				var links:haxe.DynamicAccess<Array<String>> = {IN_PHASE: [phase], RUNS_AFTER: after.get(s.index)};
+				var links:haxe.DynamicAccess<Array<String>> = {IN_PHASE: [phase], RUNS_AFTER: after.get(s.index).map(other -> other.id)};
 				for (p in s.params) {
 					if (p.parameter == null) {
 						(p.write ? writes : reads).push(p.key);

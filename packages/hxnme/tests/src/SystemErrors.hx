@@ -63,7 +63,67 @@ class SystemErrors {
 		"), once, "`description` takes a string");
 		expect("the app passes a value", systems(""), "hxn.me.App.schedule(42);", "hxn.me.App.schedule takes the classes that hold the app's systems");
 		expect("the app makes two schedules", systems(""), once + " " + once, "the app calls hxn.me.App.run or hxn.me.App.schedule once");
+		effects();
 		Sys.println("System error checks passed");
+	}
+
+	// Systems that write what their parameters do not declare, and systems that do not.
+	static function effects() {
+		var world = "class Item {\n\tpublic var size = 0;\n\tpublic function new() {}\n}\n\nclass World {\n\tpublic static var made = 0;\n"
+			+ "\tpublic var x = 0;\n\tpublic var items:Array<Item> = [];\n\tpublic var names:Map<String, Int> = [];\n"
+			+ "\tpublic var size(default, set) = 0;\n\tpublic function new() {}\n\tfunction set_size(v:Int):Int return size = v;\n"
+			+ "\tpublic inline function grow() x++;\n}\n";
+		function writes(what:String, body:String)
+			expect('a system writes through Res: $what', systems('
+				@:system(Update) static function a(world:hxn.me.Res<World>) { $body }
+			', ["World" => world]), once, "Systems.a writes through `world`, which it takes as Res<World>: take it as ResMut<World>");
+		writes("a field", "world.x = 1;");
+		writes("an increment", "world.x++;");
+		writes("a property", "world.size = 2;");
+		writes("an element", "world.items[0] = null;");
+		writes("an array method", "world.items.push(null);");
+		writes("a map", "world.names[\"a\"] = 1;");
+		writes("a field of an element", "for (item in world.items) item.size = 1;");
+		writes("a local", "var same:World = world; same.x = 1;");
+		writes("an inline method", "world.grow();");
+		writes("a closure", "var later = () -> world.x = 1; later();");
+		expect("a system pushes an event through Res", systems("
+			@:system(Update) static function a(events:hxn.me.Res<hxn.me.Events<Int>>) events.push(1);
+		"), once, "Systems.a writes through `events`, which it takes as Res<hxn.me.Events<Int>>: take it as ResMut<hxn.me.Events<Int>>");
+		expect("a system writes to the static field of another class", systems("
+			@:system(Update) static function a() World.made = 1;
+		", ["World" => world]), once, "Systems.a writes to the static field World.made, which its parameters do not declare");
+
+		var allowed = systems("
+			static var frames = 0;
+			@:system(Update) static function a(world:hxn.me.ResMut<World>, other:hxn.me.Res<World.Item>) {
+				world.x = other.size;
+				world.items.push(new World.Item());
+				frames++;
+				var size = other.size;
+				size++;
+				var item:World.Item = other;
+				item = new World.Item();
+				item.size = size;
+			}
+		", ["World" => world]);
+		expect("a system keeps to its parameters", allowed, once, null, "Warning");
+		expect("the report lists the private state of a system", allowed, once, "Systems.a writes to the private static field Systems.frames", null, true);
+
+		var order = "class Draws {\n\t@:system(Update) static function draw(world:hxn.me.Res<World>) {}\n}\n";
+		var both = "hxn.me.App.schedule(Draws, Systems);";
+		expect("the report lists two systems without an order", systems("
+			@:system(Update) static function move(world:hxn.me.ResMut<World>) world.x = 1;
+		", ["World" => world, "Draws" => order]), both,
+			"Systems.move and Draws.draw both use World, and no constraint orders them: Draws.draw runs first", null, true);
+		expect("the report leaves out systems with an order", systems("
+			@:system(Update, before = between) static function move(world:hxn.me.ResMut<World>) world.x = 1;
+			@:system(Update, before = Draws) static function between() {}
+			@:system(Update) static function look(world:hxn.me.ResMut<World>) world.x = 1;
+		", [
+			"World" => world,
+			"Draws" => StringTools.replace(order, "(Update)", "(Update, before = Systems.look)")
+		]), both, null, "both use", true);
 	}
 
 	// The source files of an app: `Systems` with the fields `body`, and `extra`.
@@ -75,9 +135,11 @@ class SystemErrors {
 		return files;
 	}
 
-	// Writes the app, compiles it for HashLink, and makes sure that the compile
-	// fails with `error` in its output. `run` is the body of `main`.
-	static function expect(what:String, files:Map<String, String>, run:String, error:String) {
+	// Writes the app and compiles it for HashLink. If `error` is not null, makes sure that the
+	// compile prints it, and that the compile fails unless `report` is set. If `never` is not null,
+	// makes sure that the compile passes and does not print it. `run` is the body of `main`, and
+	// `report` turns the report of effects on.
+	static function expect(what:String, files:Map<String, String>, run:String, error:Null<String>, ?never:String, report = false) {
 		var dir = Path.join([out, directoryName(what)]);
 		for (name => source in files) {
 			var file = Path.join([dir, '$name.hx']);
@@ -88,15 +150,19 @@ class SystemErrors {
 		var args = [
 			"-cp", "../src", "--macro", "hxn.me.macro.Registry.install()", "-cp", dir, "-main", "Main", "-hl", Path.join([dir, "main.hl"])
 		];
+		if (report)
+			args = args.concat(["-D", "hxnme_effects"]);
 		var process = new Process("haxe", args);
 		var printed = process.stderr.readAll().toString() + process.stdout.readAll().toString();
 		var code = process.exitCode();
 		process.close();
-		if (code == 0 || printed.indexOf(error) < 0) {
-			Sys.println('FAILED: $what: expected the compile to fail with "$error", and it printed:\n$printed');
+		var passes = report || error == null;
+		if ((code == 0) != passes || (error != null && printed.indexOf(error) < 0) || (never != null && printed.indexOf(never) >= 0)) {
+			var wanted = error == null ? 'to pass without "$never"' : (passes ? 'to print "$error"' : 'to fail with "$error"');
+			Sys.println('FAILED: $what: expected the compile $wanted, and it printed:\n$printed');
 			Sys.exit(1);
 		}
-		Sys.println('$what: $error');
+		Sys.println('$what: ${error == null ? "compiled" : error}');
 	}
 
 	// Keeps letters and digits, so that the name is a valid directory on every system.

@@ -98,6 +98,34 @@ Each of these is a compile error that points at the annotation:
   arguments, and not an abstract with a static `create()`. The same applies
   to each argument of the constructor of a system parameter type.
 
+## Declared access
+
+The parameters of a system declare what the system reads and writes. After
+typing, the kernel checks the body of each system. Each of these is a
+compile error that points at the write:
+
+- The system writes through a `Res<T>`. Take the resource as `ResMut<T>`.
+- The system writes to a public static field, or to a static field of
+  another class. Keep the value in a resource.
+
+Writes are assignments to fields and elements, property setters, and the
+methods of arrays and maps that change them, such as `push` and `set`. The
+check includes what the body reaches through a local variable, a closure or
+an inline function. It does not follow calls to other functions.
+
+Systems can keep state in the private static fields of their own class. The
+parameters do not show that state.
+
+Compile with `-D hxnme_effects` to get a warning for each of these:
+
+- Two systems of a phase use the same resource or component, at least one
+  writes it, and no `after` or `before` orders them. The warning specifies
+  the system that runs first. Systems of one class keep their declaration
+  order, so the report leaves those pairs out. It also leaves out two systems
+  that both write through a parameter that applies its changes later, such as
+  `Commands`.
+- The system writes to a private static field of its own class.
+
 ## Timers
 
 `hxn.me.Timer` counts seconds towards a duration. Keep each timer in a
