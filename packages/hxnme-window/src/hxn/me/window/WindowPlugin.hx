@@ -40,9 +40,8 @@ class WindowPlugin {
 	// of a refresh period after the last frame starts.
 	static inline final PRESENT_SHARE = 0.9;
 
-	// `queued` holds the events since the last frame, until `publish` moves
-	// them to the queue.
-	static final queued:Array<Event> = [];
+	// The app's queue of window events, which the host adds to between frames.
+	var queue:Null<WindowQueue>;
 
 	var suspended = false;
 	var visible = true;
@@ -52,18 +51,12 @@ class WindowPlugin {
 
 	public function start():Void {}
 
-	/** Queues `event` as if the window had sent it. Checks and input replay use it. **/
-	public static function post(event:Event):Void
-		queued.push(event);
-
 	@:system(Begin, description = "Publishes the window's events since the last frame")
-	static function publish(events:ResMut<Events<Event>>) {
-		for (event in queued)
-			events.push(event);
-		queued.resize(0);
-	}
+	static function publish(queue:ResMut<WindowQueue>, events:ResMut<Events<Event>>)
+		queue.publish(events);
 
 	public function run(loop:AppLoop):Void {
+		queue = loop.resource(WindowQueue);
 		var attributes = new WindowAttributes();
 		attributes.title(Project.text("window.title", "hxnme"));
 		#if !hxnme_mobile
@@ -184,7 +177,7 @@ class WindowPlugin {
 			case None:
 				return;
 			case _:
-				queued.push(event);
+				queue.post(event);
 		}
 		var display = loop.display;
 		switch event {

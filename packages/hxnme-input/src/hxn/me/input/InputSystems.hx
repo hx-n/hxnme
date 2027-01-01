@@ -4,19 +4,14 @@ import hxn.me.Events;
 import hxn.me.ResMut;
 import hxn.me.Res;
 import hxn.window.Event;
-import hxn.window.Gamepad;
 import hxn.window.KeyEvent;
 import hxn.window.MouseElementState;
 import hxn.window.PhysicalKey;
 
 class InputSystems {
-	// `publish` sets the signals from these resources, in one batch.
-	static var devices:Null<Devices>;
-	static var pointer:Null<Pointer>;
-	static final publishAll:() -> Void = publish;
-
 	@:system(Begin, after = hxn.me.window.WindowPlugin, description = "Reads window and gamepad events into the devices, the pointer and each action set")
-	static function read(events:Res<Events<Event>>, devices:ResMut<Devices>, pointer:ResMut<Pointer>) {
+	static function read(events:Res<Events<Event>>, devices:ResMut<Devices>, pointer:ResMut<Pointer>, gamepad:ResMut<FirstGamepad>,
+			signals:ResMut<InputSignals>) {
 		pointer.begin();
 		devices.begin();
 		for (event in events)
@@ -45,30 +40,11 @@ class InputSystems {
 					pointer.press(false);
 				case _:
 			}
-		readGamepads(devices);
+		gamepad.read(devices);
 		for (state in InputState.all)
 			state.update(devices);
-		if (InputState.watched > 0) {
-			InputSystems.devices = devices;
-			InputSystems.pointer = pointer;
-			hxn.Reactive.batch(publishAll);
-		}
+		signals.publish(devices, pointer);
 	}
-
-	// Sets every signal that code asked for, so that effects rerun once.
-	static function publish():Void {
-		devices.publish();
-		pointer.publish();
-		for (state in InputState.all)
-			state.publish();
-	}
-
-	// `pad` is the first connected gamepad. Its state comes from `snapshot`,
-	// and its connections come from `drain`, which reads events without
-	// making objects.
-	static var pad:Null<Gamepad>;
-	static var padId = -1;
-	static final records = haxe.io.Bytes.alloc(32 * 32);
 
 	// Returns the character of a key, or 0 for a key that does not type one
 	// character. It lowercases A to Z.
@@ -81,48 +57,7 @@ class InputSystems {
 		}
 	}
 
-	static function readGamepads(devices:Devices) {
-		if (!Gamepad.available())
-			return;
-		while (true) {
-			var count = Gamepad.drain(records);
-			for (i in 0...count) {
-				var kind = records.getInt32(i * 32);
-				var id = records.getInt32(i * 32 + 4);
-				if (kind == CONNECTED && pad == null) {
-					pad = Gamepad.fromId(id);
-					padId = id;
-				} else if (kind == BUTTON && id == padId) {
-					devices.padEdge(records.getInt32(i * 32 + 8), records.getInt32(i * 32 + 12) != 0);
-				} else if (kind == DISCONNECTED && id == padId) {
-					pad.close();
-					pad = null;
-					padId = -1;
-				}
-			}
-			if (count < 32)
-				break;
-		}
-		if (pad == null && Gamepad.count() > 0) {
-			pad = Gamepad.at(0);
-			padId = pad.deviceId();
-		}
-		devices.connect(pad != null, pad == null ? Generic : GamepadFamily.ofVendor(pad.vendorId()));
-		if (pad != null && pad.snapshot(devices.pad))
-			devices.snapshotted();
-	}
-
 	@:system(Quit, description = "Closes the gamepad")
-	static function close(devices:ResMut<Devices>) {
-		if (pad != null)
-			pad.close();
-		pad = null;
-		padId = -1;
-	}
-
-	// These constants are the kinds of `Gamepad.drain` records, in the order
-	// of `GamepadEvent`.
-	static inline final CONNECTED = 1;
-	static inline final DISCONNECTED = 2;
-	static inline final BUTTON = 3;
+	static function close(gamepad:ResMut<FirstGamepad>)
+		gamepad.close();
 }

@@ -7,7 +7,7 @@ import hxn.me.input.GamepadFamily;
 import hxn.me.input.Gamepads;
 import hxn.me.input.Input;
 import hxn.me.input.Pointer;
-import hxn.me.window.WindowPlugin;
+import hxn.me.window.WindowQueue;
 import hxn.window.Event;
 import hxn.window.KeyCode;
 import hxn.window.MouseElementState;
@@ -53,32 +53,32 @@ class Script {
 	}
 
 	@:system(Begin, before = hxn.me.window.WindowPlugin, description = "Posts the events of the next frame")
-	static function post() {
+	static function post(window:ResMut<WindowQueue>) {
 		frame++;
 		switch frame {
 			case 1:
-				WindowPlugin.post(key(Space, Pressed));
-				WindowPlugin.post(key(KeyD, Pressed, "d"));
-				WindowPlugin.post(CursorMoved(40, 30, 0));
-				WindowPlugin.post(MouseInput(Pressed, Left, 0));
+				window.post(key(Space, Pressed));
+				window.post(key(KeyD, Pressed, "d"));
+				window.post(CursorMoved(40, 30, 0));
+				window.post(MouseInput(Pressed, Left, 0));
 			case 2:
-				WindowPlugin.post(ModifiersChanged(State(false, true, false, false, Unknown, Unknown, Pressed, Unknown, Unknown, Unknown, Unknown, Unknown)));
-				WindowPlugin.post(key(KeyS, Pressed, "s"));
+				window.post(ModifiersChanged(State(false, true, false, false, Unknown, Unknown, Pressed, Unknown, Unknown, Unknown, Unknown, Unknown)));
+				window.post(key(KeyS, Pressed, "s"));
 			case 3:
-				WindowPlugin.post(key(KeyS, Released, "s"));
-				WindowPlugin.post(key(Space, Released));
-				WindowPlugin.post(key(KeyD, Released, "d"));
-				WindowPlugin.post(key(KeyA, Pressed, "a"));
-				WindowPlugin.post(MouseInput(Released, Left, 0));
+				window.post(key(KeyS, Released, "s"));
+				window.post(key(Space, Released));
+				window.post(key(KeyD, Released, "d"));
+				window.post(key(KeyA, Pressed, "a"));
+				window.post(MouseInput(Released, Left, 0));
 			case 4:
-				WindowPlugin.post(key(KeyD, Pressed, "d"));
-				WindowPlugin.post(key(KeyW, Pressed, "Z", "z"));
-				WindowPlugin.post(MouseInput(Pressed, Left, 0));
-				WindowPlugin.post(MouseInput(Released, Left, 0));
+				window.post(key(KeyD, Pressed, "d"));
+				window.post(key(KeyW, Pressed, "Z", "z"));
+				window.post(MouseInput(Pressed, Left, 0));
+				window.post(MouseInput(Released, Left, 0));
 			case 5:
-				WindowPlugin.post(Touch(0, Started, 100, 80, None, 1));
-				WindowPlugin.post(Touch(0, Started, 200, 90, Normalized(0.5), 2));
-				WindowPlugin.post(Touch(0, Moved, 210, 95, Normalized(0.6), 2));
+				window.post(Touch(0, Started, 100, 80, None, 1));
+				window.post(Touch(0, Started, 200, 90, Normalized(0.5), 2));
+				window.post(Touch(0, Moved, 210, 95, Normalized(0.6), 2));
 			case _:
 		}
 	}

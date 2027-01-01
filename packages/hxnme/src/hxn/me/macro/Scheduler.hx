@@ -528,6 +528,7 @@ class Scheduler {
 		var fields:Array<Field> = [];
 		var creates:Array<Expr> = [];
 		var clears:Array<Expr> = [];
+		var finds:Array<Expr> = [];
 		var names = new Map<String, String>();
 		for (i in 0...resources.length) {
 			var r = resources[i];
@@ -553,6 +554,11 @@ class Scheduler {
 				case _: throw "unreachable";
 			}
 			creates.push(macro $i{name} = $create);
+			switch Context.follow(r.type) {
+				case TInst(_.get() => c, []) if (!c.isPrivate):
+					finds.push(macro if (type == cast $p{typePath(c).split(".")}) return $i{name});
+				case _:
+			}
 			if (isEvents(r.type))
 				clears.push(macro $i{name}.clear());
 		}
@@ -581,6 +587,13 @@ class Scheduler {
 			doc: "Creates the resources of the app's systems.",
 			access: [APublic],
 			kind: FFun({args: [], ret: null, expr: macro $b{creates}}),
+			pos: pos,
+		});
+		fields.push({
+			name: "resource",
+			doc: "Returns the resource of the class `type`, or null if no system takes one.",
+			access: [APublic],
+			kind: FFun({args: [{name: "type", type: macro :Class<Dynamic>}], ret: macro :Dynamic, expr: macro $b{finds.concat([macro return null])}}),
 			pos: pos,
 		});
 		var ordered = new Map<String, Array<System>>();

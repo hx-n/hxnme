@@ -82,6 +82,10 @@ class WindowPlugin {
 }
 ```
 
+To share state with the systems of its plugin, the host gets a resource with
+`loop.resource(WindowQueue)`, for example. The result is null if no system
+takes that class.
+
 Each service has one provider in an app at most. Two providers of one
 service are a compile error. If no plugin provides `Host`, the app runs on
 `hxn.me.HeadlessHost`. That host runs `app.rate` frames a second without a

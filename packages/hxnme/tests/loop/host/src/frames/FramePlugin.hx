@@ -17,6 +17,7 @@ class FramePlugin {
 
 	public function run(loop:AppLoop):Void {
 		loop.display.set(640, 480, 2);
+		Sys.println('host: finds the clock: ${loop.resource(hxn.me.Time) == loop.time}, a class that no system takes: ${loop.resource(FramePlugin)}');
 		var seconds = [1 / 30, 1 / 30, 1 / 30, 0.97 / 60, 1.03 / 60, 0.96 / 60, 1.04 / 60];
 		var frame = 0;
 		while (frame < seconds.length) {

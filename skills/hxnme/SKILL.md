@@ -227,6 +227,8 @@ The host paces the frames and calls `loop.frame(seconds)` on the
 `hxn.me.AppLoop`. It is the service `hxn.me.Host`. Plugins provide it with
 `@:provides(hxn.me.Host)` on a plugin class with the method
 `run(loop:hxn.me.AppLoop):Void`, with or without `implements hxn.me.Host`.
+Hosts share state with the systems of their plugin through a resource, which
+`loop.resource(SomeClass)` returns.
 Each service has one provider in an app at most. If the app has no host
 plugin, it runs on `hxn.me.HeadlessHost` at `app.rate` frames a second.
 `hxn.me.Plugins` has a field for each plugin instance, named after its

@@ -57,8 +57,9 @@ The plugin also puts each event of the window in the resource
 `Begin`, with the events since the last frame. Systems that read the queue
 in `Begin` set `after = hxn.me.window.WindowPlugin`, so they run after
 `publish`. The input plugin reads the queue this way.
-`WindowPlugin.post(event)` queues an event in the same way that the window
-queues its own events. Checks and input replay use it.
+Systems with `ResMut<hxn.me.window.WindowQueue>` call `post(event)` to queue
+an event in the same way that the window queues its own events. Checks and
+input replay use it.
 
 Other plugins get the window from `hxn.me.Plugins.hxnme_window.window`, for
 example to make a GPU surface from its native handles.

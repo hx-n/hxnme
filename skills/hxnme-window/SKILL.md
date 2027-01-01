@@ -52,8 +52,9 @@ the window's events:
 Systems read these as `Res<hxn.me.Display>` and `Res<hxn.me.Lifecycle>`.
 The plugin's `publish` system also puts every window event in
 `Res<hxn.me.Events<hxn.window.Event>>`, in `Begin`. Systems that read it in
-`Begin` add `after = hxn.me.window.WindowPlugin`. `WindowPlugin.post(event)`
-queues a synthetic event. Checks and input replay use it.
+`Begin` add `after = hxn.me.window.WindowPlugin`. To queue a
+synthetic event, take `ResMut<hxn.me.window.WindowQueue>` and call
+`post(event)`. Checks and input replay use it.
 Other plugins get the window, a `hxn.window.Window`, from
 `hxn.me.Plugins.hxnme_window.window`.
 

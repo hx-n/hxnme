@@ -124,7 +124,7 @@ cd tests/input && hxn check hl cpp cppia app.hxml --vm ash
 cd tests && haxe action-errors.hxml
 ```
 
-The input check posts events with `hxn.me.window.WindowPlugin.post` in a
+The input check posts events to `hxn.me.window.WindowQueue` in a
 `Begin` system that sets `before = hxn.me.window.WindowPlugin`. Follow the
 [hxnme agent rules](https://github.com/hx-n/hxnme/blob/main/AGENTS.md) and the
 [kernel skill](https://github.com/hx-n/hxnme/blob/main/skills/hxnme/SKILL.md).

@@ -26,29 +26,29 @@ import hxn.me.gpu.GpuPlugin;
 @:plugin("hxnme-2d", description = "Draws sprites, shapes, nine-slices and text on the GPU")
 @:systems(SpriteSystems)
 class RenderPlugin {
-	static var renderer:Null<Renderer>;
-
 	public function new() {}
 
 	public function start():Void {}
 
 	@:system(Begin, description = "Empties Draw for the new frame, sets the scale for rasterizing text, and gives Sprites the clock")
-	static function reset(draw:ResMut<Draw>, typesetter:ResMut<Typesetter>, display:Res<Display>, sprites:ResMut<Sprites>, time:Res<Time>) {
+	static function reset(draw:ResMut<Draw>, typesetter:ResMut<Typesetter>, display:Res<Display>, sprites:ResMut<Sprites>, time:Res<Time>,
+			open:ResMut<OpenRenderer>) {
 		(draw : Draw).clear();
 		(sprites : Sprites).time = time;
 		(typesetter : Typesetter).begin(display.scale);
 		// Without a renderer, no texture has a GPU texture yet.
-		if (renderer != null)
-			renderer.release();
+		if (open.renderer != null)
+			open.renderer.release();
 	}
 
 	@:system(Render, before = GpuPlugin.present, description = "Uploads the instances, the changed sprites and each camera's matrix for this frame")
-	static function upload(gpu:Res<Gpu>, cameras:Res<Cameras>, draw:Res<Draw>, sprites:Res<Sprites>, display:Res<Display>) {
+	static function upload(gpu:Res<Gpu>, cameras:Res<Cameras>, draw:Res<Draw>, sprites:Res<Sprites>, display:Res<Display>, open:ResMut<OpenRenderer>) {
 		var state:Gpu = gpu;
 		if (!state.ready())
 			return;
-		if (renderer == null)
-			renderer = new Renderer(state, draw, sprites);
+		if (open.renderer == null)
+			open.renderer = new Renderer(state, draw, sprites);
+		var renderer = open.renderer;
 		renderer.upload();
 		for (camera in cameras.sorted()) {
 			var target = camera.target;
@@ -60,10 +60,10 @@ class RenderPlugin {
 	}
 
 	@:system(Quit, description = "Closes the glyph atlases, the textures and the GPU objects of the renderer")
-	static function close(typesetter:ResMut<Typesetter>) {
+	static function close(typesetter:ResMut<Typesetter>, open:ResMut<OpenRenderer>) {
 		(typesetter : Typesetter).close();
-		if (renderer != null)
-			renderer.close();
-		renderer = null;
+		if (open.renderer != null)
+			open.renderer.close();
+		open.renderer = null;
 	}
 }

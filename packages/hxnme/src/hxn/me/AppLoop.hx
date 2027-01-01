@@ -52,6 +52,14 @@ class AppLoop {
 	}
 
 	/**
+		Returns the resource of the class `type`, or null if no system takes
+		one. Hosts use it to share state with the systems of their plugin.
+		Classes with type parameters, and abstracts, are not found.
+	**/
+	public function resource<T>(type:Class<T>):Null<T>
+		return phases.resource(type);
+
+	/**
 		Runs one frame that started `seconds` after the previous one. Returns
 		false after the app stops.
 	**/
