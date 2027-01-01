@@ -27,6 +27,7 @@ import hxn.text.Font;
 	section of the README lists what it tests.
 **/
 class Scene {
+	static var font:Null<Font>;
 	static final screen = new RenderTarget(64, 64);
 	static final world = new RenderTarget(64, 64);
 	static final perspective = new RenderTarget(64, 64);
@@ -236,7 +237,7 @@ class Scene {
 				bytes.set((py * 12 + px) * 4 + 3, 255);
 			}
 		panel = new Texture(12, 12, bytes);
-		var font = new Font(haxe.Resource.getBytes("font"), {});
+		font = new Font(haxe.Resource.getBytes("font"), {});
 		label = (typesetter : Typesetter).text(font, "L", {size: 40});
 		keptLabel = (typesetter : Typesetter).text(font, "L", {size: 40});
 		near.z = 10;
@@ -478,6 +479,10 @@ class Scene {
 		Sys.println("2D checks passed");
 		state.quit();
 	}
+
+	@:system(Quit)
+	static function close(draw:Res<Draw>)
+		font.close();
 
 	// Checks the tenth camera's target and the tweens in the store, and returns the number of checks that failed.
 	static function tweens(pixels:Bytes, sprites:Sprites):Int {

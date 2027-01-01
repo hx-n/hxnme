@@ -2,7 +2,7 @@ package hxn.me;
 
 /**
 	`Phase` lists the phases of a frame, in the order that they run, and the
-	two phases that run between frames, `Suspend` and `Resume`. Each system
+	phases that run between frames, `Suspend`, `Resume` and `Quit`. Each system
 	specifies its phase in `@:system`, for example `@:system(Update)`.
 	The schedule that hxnme generates at compile time has one method for each
 	phase.
@@ -28,4 +28,14 @@ enum abstract Phase(Int) {
 
 	/** Runs once when the app comes back from the background, before `Begin` of the next frame. **/
 	var Resume;
+
+	/**
+		Runs once, after the last frame. Systems close here what the app holds
+		outside the heap, such as GPU textures. Where no constraint applies,
+		this phase runs its systems in the reverse of the order of the other
+		phases. The systems of the app come first, then the assets close, and
+		each plugin comes before the plugins that it requires. Android and iOS
+		can end an app without it, so save the game in `Suspend`.
+	**/
+	var Quit;
 }

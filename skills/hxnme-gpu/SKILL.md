@@ -65,6 +65,9 @@ Rules:
   frame allocates no pass.
 - Systems in `Render` that change what the passes draw add
   `before = hxn.me.gpu.GpuPlugin.present`.
+- When no pass draws into a `RenderTarget` any more, call `target.close()`.
+  When the app quits, the plugin closes the targets of the graph's passes and
+  the device. Close your own pipelines and buffers in a `Quit` system.
 - On Metal, the app cannot read a frame back. Read a render target instead.
 
 ## Checks

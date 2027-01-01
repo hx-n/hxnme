@@ -26,5 +26,7 @@ class FramePlugin {
 				break;
 		}
 		Sys.println('host: the loop stopped after $frame frames');
+		// The last frame ran Quit already, so this does nothing.
+		loop.stop();
 	}
 }

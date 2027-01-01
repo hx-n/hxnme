@@ -33,6 +33,11 @@ class Game {
 			lifecycle.quit();
 	}
 
+	@:system(Quit)
+	static function end(time:Res<Time>) {
+		Sys.println('quit after frame ${time.frame}');
+	}
+
 	static function ms(seconds:Float):Int
 		return Math.round(seconds * 1000);
 }

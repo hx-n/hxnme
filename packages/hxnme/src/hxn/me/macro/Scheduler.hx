@@ -49,10 +49,11 @@ private typedef System = {
 	Where no constraint applies, the systems of the plugins come first, in
 	plugin order. The systems of the app follow, in the order that the app
 	passes their classes. The systems of one class keep their declaration order.
+	The phase `Quit` runs its systems in the reverse of that order.
 **/
 class Scheduler {
 	// Lists the phases of hxn.me.Phase: those of a frame in the order that they run, then those between frames.
-	static final PHASES = ["Start", "Begin", "Fixed", "Update", "Render", "Suspend", "Resume"];
+	static final PHASES = ["Start", "Begin", "Fixed", "Update", "Render", "Suspend", "Resume", "Quit"];
 
 	// Lists the resources that every schedule has, and the public fields that hold them.
 	static final KERNEL = [
@@ -68,6 +69,10 @@ class Scheduler {
 	static inline final READS = ":hxnme.reads";
 	static inline final WRITES = ":hxnme.writes";
 	static inline final AFTER_SYSTEM = ":hxnme.afterSystem";
+
+	// The kernel's system that closes the assets, for an app that loads some.
+	static inline final ASSETS = "hxn.me.Assets";
+	static inline final ASSET_SYSTEMS = "hxn.me.AssetSystems";
 
 	static var generated = false;
 
@@ -108,14 +113,29 @@ class Scheduler {
 					pluginOf.set(path, manifest.name);
 			}
 		}
-		for (expr in classes)
-			own(classOf(expr, "hxn.me.App.schedule takes the classes that hold the app's systems"));
 		var systems = [];
 		for (owner in owners)
 			collect(owner, systems);
+		var plugins = owners.length;
+		for (expr in classes)
+			own(classOf(expr, "hxn.me.App.schedule takes the classes that hold the app's systems"));
+		var ofApp = [];
+		for (owner in owners.slice(plugins))
+			collect(owner, ofApp);
+		// The kernel's system comes between those of the plugins and those of the app, so
+		// that in `Quit` the assets close after the app and before what the plugins hold.
+		if (Lambda.exists(systems.concat(ofApp), takesAssets))
+			collect(ASSET_SYSTEMS, systems);
+		systems = systems.concat(ofApp);
+		for (i => system in systems)
+			system.index = i;
 		define(systems);
 		return macro new hxn.me.Schedule();
 	}
+
+	static function takesAssets(system:System):Bool
+		return Lambda.exists(system.params,
+			p -> p.key == ASSETS || (p.parameter != null && Lambda.exists(p.parameter.needs, need -> TypeTools.toString(need) == ASSETS)));
 
 	/** Returns the path of the class that `expr` refers to. It types `expr` where `expr` appears. **/
 	public static function classOf(expr:Expr, message:String):String {
@@ -379,6 +399,9 @@ class Scheduler {
 		}
 		var out = [];
 		var left = systems.copy();
+		// Plugins quit before the plugins that they require, and the app before all of them.
+		if (phase == "Quit")
+			left.reverse();
 		while (left.length > 0) {
 			var ready = Lambda.find(left, s -> waiting.get(s.index) == 0);
 			if (ready == null)

@@ -9,7 +9,9 @@ import hxn.gpu.TextureFormat;
 	passes sample or the app reads back. The texture is `width` by `height`
 	pixels, or `scale` times the size of the frame. When its size comes from
 	the frame, it changes with the window. The frame graph makes the texture
-	after the device opens, and makes it again when its size changes.
+	after the device opens, and makes it again when its size changes. Call
+	`close` on a target that no pass draws into any more. When the app quits,
+	the targets of the passes in the graph close.
 **/
 class RenderTarget {
 	public final format:TextureFormat;
@@ -25,6 +27,9 @@ class RenderTarget {
 	/** The depth texture of the target's size, or null until a pass with depth draws into the target. **/
 	public var depthTexture(default, null):Null<Texture>;
 
+	// The plugin's `Gpu`, after the frame graph makes the texture.
+	var gpu:Null<Gpu>;
+
 	public function new(width:Int, height:Int, ?format:TextureFormat, scale = 0.0) {
 		this.width = width;
 		this.height = height;
@@ -36,7 +41,22 @@ class RenderTarget {
 	public static function ofFrame(scale:Float, ?format:TextureFormat):RenderTarget
 		return new RenderTarget(0, 0, format, scale);
 
+	/**
+		Releases the textures after the GPU finishes the frames that use them.
+		If a pass draws into the target after that, the frame graph makes them
+		again.
+	**/
+	public function close():Void {
+		if (texture != null)
+			gpu.retire(texture);
+		if (depthTexture != null)
+			gpu.retire(depthTexture);
+		texture = null;
+		depthTexture = null;
+	}
+
 	@:allow(hxn.me.gpu.FrameGraph) function resolve(device:GpuDevice, frame:Texture, gpu:Gpu):Texture {
+		this.gpu = gpu;
 		var w = scale > 0 ? Std.int(Math.max(1, Math.round(frame.width * scale))) : width;
 		var h = scale > 0 ? Std.int(Math.max(1, Math.round(frame.height * scale))) : height;
 		if (texture != null && (texture.width != w || texture.height != h)) {

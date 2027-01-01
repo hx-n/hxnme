@@ -21,6 +21,9 @@ each frame does these steps:
 4. It runs `Update` and `Render`.
 5. It clears the event queues.
 
+The last frame then runs `Quit`. In this phase the plugins close the GPU
+device, the audio device and the other native objects that they hold.
+
 Vsync paces frames at the refresh rate of the display, and their timing
 varies a little from frame to frame. If the refresh rate is close to the
 step rate, frames can alternate between zero and two fixed steps. The loop
@@ -74,6 +77,7 @@ class WindowPlugin {
 
 	public function run(loop:hxn.me.AppLoop):Void {
 		// Wait for the next frame, then call loop.frame(seconds).
+		// If the app stops between two frames, call loop.stop().
 	}
 }
 ```

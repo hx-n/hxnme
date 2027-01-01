@@ -15,6 +15,11 @@ class ClockPlugin implements hxn.me.Plugin {
 		clock.ticks = 0;
 		Sys.println("steps.ClockPlugin.begin");
 	}
+
+	@:system(Quit)
+	static function end(clock:Res<Clock>) {
+		Sys.println("steps.ClockPlugin.end");
+	}
 }
 
 /** Holds a system in the plugin's module, which the schedule calls by its module path. **/
@@ -22,5 +27,10 @@ class ClockNotes {
 	@:system(Start, after = ClockPlugin.begin)
 	static function note(clock:Res<Clock>) {
 		Sys.println('steps.ClockNotes.note: ${clock.ticks} ticks');
+	}
+
+	@:system(Quit)
+	static function last(clock:Res<Clock>) {
+		Sys.println("steps.ClockNotes.last");
 	}
 }

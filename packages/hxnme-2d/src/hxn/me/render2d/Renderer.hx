@@ -260,6 +260,40 @@ class Renderer {
 				view.forget(released, gpu);
 	}
 
+	/** Retires every GPU object of the renderer, and the textures that it drew. **/
+	public function close():Void {
+		release();
+		white.close();
+		for (view in views) {
+			gpu.graph.remove(view.pass);
+			if (view.camera.target != null)
+				view.camera.target.close();
+			view.close(gpu);
+		}
+		for (own in buffers)
+			for (field in 0...own.length)
+				if (field < Instances.DRAWN)
+					gpu.retire(own[field]);
+		for (z in zeros)
+			gpu.retire(z);
+		for (group in sprites.groups) {
+			group.texture.close();
+			for (own in group.buffers) {
+				for (b in own)
+					gpu.retire(b);
+				own.resize(0);
+			}
+		}
+		for (b in sprites.dropped)
+			gpu.retire(b);
+		sprites.dropped.resize(0);
+		for (pipeline in pipelines)
+			gpu.retire(pipeline);
+		gpu.retire(sampler);
+		gpu.retire(shader);
+		Texture.release(gpu);
+	}
+
 	// Draws the sprite groups in the camera's layers that hold shadows, or the groups that do not.
 	function drawGroups(view:View, pass:RenderPass, pipeline:RenderPipeline, shadows:Bool):Void
 		for (group in sprites.groups)
@@ -366,6 +400,20 @@ private class View {
 							on.groups.remove(t);
 						}
 					}
+
+	/** Closes the textures that the camera drew, and retires the uniform buffers and the bind groups. **/
+	public function close(gpu:Gpu):Void
+		for (sets in planes)
+			for (clips in sets)
+				for (on in clips) {
+					for (texture => group in on.groups) {
+						texture.close();
+						gpu.retire(group);
+					}
+					if (on.params != null)
+						gpu.retire(on.params);
+					gpu.retire(on.uniforms);
+				}
 
 	/** Returns the plane view for `plane` and `clip` in buffer set `set`, and makes it on first use. **/
 	public function on(plane:Plane, clip:Clip, set:Int, device:GpuDevice):PlaneView {

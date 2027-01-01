@@ -100,6 +100,17 @@ class Assets {
 		source = null;
 	}
 
+	// Closes the values that are loaded, and then the storage and the loaders. A handle that the app releases after this does nothing.
+	@:allow(hxn.me) function quit():Void {
+		for (entry in [for (entry in entries) entry]) {
+			entries.remove(entry.key);
+			if (entry.value != null)
+				entry.type.close(entry.value);
+			entry.unload();
+		}
+		close();
+	}
+
 	function open<T>(where:String, path:String, type:AssetType<T>, read:() -> Future<Bytes>, unload:() -> Void):Future<Asset<T>> {
 		var key = type.name + "\n" + where;
 		var entry = entries.get(key);
@@ -122,7 +133,7 @@ class Assets {
 	// Counts down the handles of `entry`, and closes its value after the last one.
 	@:allow(hxn.me) function drop(entry:AssetEntry):Void {
 		entry.count--;
-		if (entry.count > 0)
+		if (entry.count > 0 || entries.get(entry.key) != entry)
 			return;
 		forget(entry);
 		if (entry.value != null)

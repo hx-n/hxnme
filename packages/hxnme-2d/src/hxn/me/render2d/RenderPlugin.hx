@@ -58,4 +58,12 @@ class RenderPlugin {
 			renderer.show(camera, width * camera.viewport.width / scale, height * camera.viewport.height / scale);
 		}
 	}
+
+	@:system(Quit, description = "Closes the glyph atlases, the textures and the GPU objects of the renderer")
+	static function close(typesetter:ResMut<Typesetter>) {
+		(typesetter : Typesetter).close();
+		if (renderer != null)
+			renderer.close();
+		renderer = null;
+	}
 }

@@ -13,7 +13,9 @@ import hxn.gpu.TextureFormat;
 	some frames. Until it is open, `device` is null and the plugin draws no
 	frame. In each frame that the plugin draws, `frame` is the texture of the
 	window's next frame, from `Begin` to the end of `Render`, and the passes in
-	`graph` draw into it.
+	`graph` draw into it. When the app quits, the plugin closes the device. Systems
+	that made pipelines or buffers of their own close them in `Quit`, which
+	runs the systems of the app first.
 **/
 class Gpu {
 	/** The device, or null until it opens. **/
@@ -42,8 +44,14 @@ class Gpu {
 
 	@:allow(hxn.me.gpu.GpuPlugin) var opening = false;
 
+	// True after the app quit, when a device that still opens closes at once.
+	@:allow(hxn.me.gpu.GpuPlugin) var closed(default, null) = false;
+
 	// Holds the resources that close after the GPU finishes the next frame that the plugin presents.
 	final retired:Array<Resource> = [];
+
+	// Holds the resources of each earlier frame that the GPU did not finish.
+	final closing:Array<Array<Resource>> = [];
 
 	public function new() {}
 
@@ -77,11 +85,40 @@ class Gpu {
 		presented++;
 		if (retired.length == 0)
 			return;
-		var closing = retired.copy();
+		var batch = retired.copy();
 		retired.resize(0);
-		function close()
-			for (resource in closing)
-				resource.close();
-		device.completed().then(_ -> close(), _ -> close());
+		closing.push(batch);
+		function done()
+			if (closing.remove(batch))
+				closeAll(batch);
+		device.completed().then(_ -> done(), _ -> done());
 	}
+
+	// Waits for the GPU, and closes what the plugin made and what was retired, then the device.
+	@:allow(hxn.me.gpu.GpuPlugin) function close():Void {
+		closed = true;
+		frame = null;
+		if (device == null)
+			return;
+		#if !(wasm || emscripten)
+		// A browser closes resources after the GPU finishes with them, and cannot wait here.
+		try
+			device.completed().await()
+		catch (_:haxe.Exception) {}
+		#end
+		graph.close(this);
+		for (batch in closing)
+			closeAll(batch);
+		closing.resize(0);
+		closeAll(retired);
+		retired.resize(0);
+		surface.close();
+		device.close();
+		surface = null;
+		device = null;
+	}
+
+	static function closeAll(resources:Array<Resource>):Void
+		for (resource in resources)
+			resource.close();
 }

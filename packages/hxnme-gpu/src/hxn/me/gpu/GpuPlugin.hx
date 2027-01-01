@@ -41,6 +41,10 @@ class GpuPlugin {
 				var target = SurfaceTargets.ofWindow(window);
 				GpuDevice.open({surface: target, required: [Presentation]}).then(device -> {
 					state.opening = false;
+					if (state.closed) {
+						device.close();
+						return;
+					}
 					state.opened(device, device.createSurface(target));
 				}, error -> {
 					state.opening = false;
@@ -75,4 +79,8 @@ class GpuPlugin {
 		state.surface.present();
 		state.shown();
 	}
+
+	@:system(Quit, description = "Closes the frame graph's textures and the GPU device")
+	static function close(gpu:ResMut<Gpu>)
+		gpu.close();
 }

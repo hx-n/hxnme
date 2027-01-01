@@ -196,7 +196,9 @@ schedule and runs its frames. The first frame runs `Start`. Each frame runs
 When the app goes to the background, the `Suspend` phase runs once, and
 `Resume` runs once when it comes back. While the app is suspended, a frame
 runs no other phase. Systems stop the app
-with `lifecycle.quit()`. `App.schedule` returns the schedule instead, for a
+with `lifecycle.quit()`. The `Quit` phase then runs once, after the last
+frame, in the reverse order: the systems of the app, the loaded assets, then
+the plugins. Close there what your systems hold outside the heap. `App.schedule` returns the schedule instead, for a
 loop of your own. Make `App.run` the last statement of `main`. Under
 Emscripten, it returns before the frames run, and browser callbacks then
 run the frames.

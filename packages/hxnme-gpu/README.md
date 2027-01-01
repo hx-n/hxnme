@@ -121,6 +121,10 @@ into one command encoder and submits them together.
 - `RenderTarget(width, height)` has a fixed size. `RenderTarget.ofFrame(scale)`
   follows the frame's size. After the device opens, the graph makes the
   target's texture. If the size changes, the graph makes the texture again.
+- `target.close()` releases the target's textures after the GPU finishes the
+  frames that use them. Call it after you remove the last pass that draws
+  into the target. When the app quits, the graph closes the targets of its
+  passes, and the plugin closes the device.
 - Render pipelines that draw into the frame use `gpu.format`.
 
 ## Easing curves in shaders

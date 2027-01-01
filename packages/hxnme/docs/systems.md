@@ -29,13 +29,14 @@ Each frame runs its phases in this order:
 | `Update` | One time in each frame. |
 | `Render` | One time in each frame, after `Update`. Rendering plugins draw the frame in this phase. |
 
-Two phases run between frames, when the platform moves the app to the
-background and back, as Android and iOS do:
+Three phases run between frames. Android and iOS move an app to the
+background and back, which runs the first two:
 
 | Phase | Runs |
 |---|---|
 | `Suspend` | One time when the app goes to the background. No frame runs until `Resume`. Save the game here, because the platform can close the app before it comes back. |
 | `Resume` | One time when the app comes back, before `Begin` of the next frame. |
+| `Quit` | One time, after the last frame. Close here what your systems hold outside the heap, such as GPU textures and fonts. |
 
 | Key | Meaning |
 |---|---|
@@ -73,11 +74,14 @@ can also be systems.
 At compile time, the kernel generates the class `hxn.me.Schedule`. Its
 constructor creates the resources, and its fields `time`, `lifecycle` and
 `display` hold the kernel resources. It has one method for each phase:
-`start()`, `fixed()`, `update()` and `render()`. Each method calls every
+`start()`, `fixed()`, `update()`, `render()` and `quit()`, for example. Each method calls every
 system of its phase one time, with a direct call. The order obeys every
 `after` and `before`. Where no constraint applies, the systems of the
 plugins come first, in the order that the plugins start. The systems of the
-app come next, in the order that the app passes their classes. The dump also
+app come next, in the order that the app passes their classes. `Quit` runs
+its systems in the reverse of that order: first the app, then the kernel,
+which closes the loaded assets, and then each plugin before the plugins that
+it requires. The dump also
 shows this class, with the reads, the writes and the description of each
 system. The kernel also writes them to the app's
 [knowledge graph seed](knowledge-graph.md), with the source file and line

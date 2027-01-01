@@ -10,4 +10,5 @@ interface Phases {
 	function end():Void;
 	function suspend():Void;
 	function resume():Void;
+	function quit():Void;
 }

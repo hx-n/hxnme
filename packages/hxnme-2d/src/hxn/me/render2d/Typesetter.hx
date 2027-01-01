@@ -78,6 +78,16 @@ class Typesetter {
 		retired.resize(0);
 	}
 
+	/** Closes the atlas textures and the text engine. **/
+	@:allow(hxn.me.render2d) function close():Void {
+		restart(coverage);
+		restart(color);
+		begin(scale);
+		if (engine != null)
+			engine.close();
+		engine = null;
+	}
+
 	function layout(font:Font, value:String, options:TextOptions):PreparedText {
 		if (engine == null)
 			engine = new TextEngine();

@@ -29,4 +29,14 @@ class Movement {
 		recorder.record("cleared");
 		Sys.println("Movement.clear");
 	}
+
+	@:system(Quit, before = save)
+	static function leave(world:Res<World>) {
+		Sys.println("Movement.leave");
+	}
+
+	@:system(Quit)
+	static function save(world:Res<World>) {
+		Sys.println("Movement.save");
+	}
 }

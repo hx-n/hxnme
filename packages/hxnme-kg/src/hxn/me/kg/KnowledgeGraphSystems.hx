@@ -3,7 +3,7 @@ package hxn.me.kg;
 import hxn.me.Res;
 import hxn.me.Time;
 
-/** The system of `KnowledgeGraphPlugin`. **/
+/** The systems of `KnowledgeGraphPlugin`. **/
 class KnowledgeGraphSystems {
 	/**
 		Captures the entities each `kg.interval` seconds, when the
@@ -13,4 +13,8 @@ class KnowledgeGraphSystems {
 	static function capture(graph:AppGraph, time:Res<Time>) {
 		graph.tick((time : Time).elapsed);
 	}
+
+	@:system(Quit, description = "Closes the knowledge graph")
+	static function close(graph:AppGraph)
+		graph.close();
 }

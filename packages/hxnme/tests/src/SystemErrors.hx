@@ -29,7 +29,7 @@ class SystemErrors {
 		"), once, "Systems.a runs in Update, and `b` refers to Systems.b, which runs in Render");
 		expect("the phase does not exist", systems("
 			@:system(Draw) static function a() {}
-		"), once, "`Draw` is not a phase: use Start, Begin, Fixed, Update, Render, Suspend or Resume");
+		"), once, "`Draw` is not a phase: use Start, Begin, Fixed, Update, Render, Suspend, Resume or Quit");
 		expect("the system is not static", systems("
 			@:system(Update) function a() {}
 		"), once, "Systems.a is not static: a system is a static function");

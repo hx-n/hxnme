@@ -9,7 +9,7 @@ package hxn.me;
 	number, `SNAP` rounds it to that number. The first frame after the host
 	suspends the app runs only `Suspend`. While the app is suspended, the other
 	frames run no phase, and `Time` does not advance. The first frame after
-	that runs `Resume` before `Begin`. At the start of each frame, `hxn.Loop.sync` delivers the results of native libraries.
+	that runs `Resume` before `Begin`. The last frame ends with `Quit`. At the start of each frame, `hxn.Loop.sync` delivers the results of native libraries.
 **/
 class AppLoop {
 	/** The largest number of fixed steps that one frame runs. Slower frames drop the steps after these. **/
@@ -39,6 +39,7 @@ class AppLoop {
 
 	final phases:Phases;
 	var started = false;
+	var stopped = false;
 	var suspended = false;
 	var pending = 0.0;
 
@@ -55,6 +56,8 @@ class AppLoop {
 		false after the app stops.
 	**/
 	public function frame(seconds:Float):Bool {
+		if (stopped)
+			return false;
 		hxn.Loop.sync();
 		#if hxnme_dev
 		hxn.me.dev.Session.frame();
@@ -73,7 +76,7 @@ class AppLoop {
 				phases.resume();
 		}
 		if (!lifecycle.running || suspended)
-			return lifecycle.running;
+			return goesOn();
 		phases.begin();
 		@:privateAccess {
 			var delta = seconds < 0 ? 0 : seconds > Time.MAX_DELTA ? Time.MAX_DELTA : seconds;
@@ -106,6 +109,25 @@ class AppLoop {
 		phases.end();
 		if (FRAMES > 0 && time.frame >= FRAMES)
 			lifecycle.quit();
+		return goesOn();
+	}
+
+	function goesOn():Bool {
+		if (!lifecycle.running)
+			stop();
 		return lifecycle.running;
+	}
+
+	/**
+		Runs the `Quit` phase, if the first frame ran and `Quit` did not run
+		before. `frame` calls it at the end of the last frame. Hosts call it
+		when the app stops between two frames, before they close what the app
+		draws on.
+	**/
+	public function stop():Void {
+		if (!started || stopped)
+			return;
+		stopped = true;
+		phases.quit();
 	}
 }

@@ -10,6 +10,7 @@ class Main {
 			schedule.update();
 			schedule.render();
 		}
+		schedule.quit();
 		Sys.println("System checks passed");
 	}
 }

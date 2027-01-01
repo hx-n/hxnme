@@ -137,6 +137,21 @@ class AppGraph {
 		}
 	}
 
+	// Closes the graph. Work that did not complete is lost, because the graph is in memory.
+	@:allow(hxn.me.kg) function close():Void {
+		if (graph == null)
+			return;
+		var closed = graph.close();
+		graph = null;
+		#if !(wasm || emscripten)
+		// A browser cannot wait here, and closes the graph after the app returns to it.
+		try
+			closed.await()
+		catch (error:haxe.Exception)
+			hxn.Log.warn('the knowledge graph did not close: ${error.message}', "hxn.me.kg");
+		#end
+	}
+
 	// Applies each batch in order. A batch that the graph rejects is logged, and the next one still applies.
 	function send(batches:Array<KnowledgeBatch>):Future<Unit> {
 		var done:Future<Unit> = Future.resolved(Unit.Nothing);

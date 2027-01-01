@@ -41,6 +41,17 @@ class FrameGraph {
 		return frameDepth;
 	}
 
+	// Retires the frame's depth texture and the textures of the targets that the passes draw into, and removes the passes.
+	@:allow(hxn.me.gpu.Gpu) function close(gpu:Gpu):Void {
+		if (frameDepth != null)
+			gpu.retire(frameDepth);
+		frameDepth = null;
+		for (pass in passes)
+			if (pass.target != null)
+				pass.target.close();
+		passes.resize(0);
+	}
+
 	/** Returns the passes in the order that they run. **/
 	public function iterator():Iterator<Pass>
 		return passes.iterator();

@@ -236,6 +236,15 @@ class Audio {
 			} catch (e:haxe.Exception)
 				hxn.Log.warn('the audio device does not ${asleep || paused ? "pause" : "resume"}: ${e.message}', "hxnme.audio");
 
+	// Stops everything, and closes the buses and the output.
+	@:allow(hxn.me.audio) function close():Void {
+		stopSounds();
+		stopMusic();
+		for (bus in buses)
+			bus.close();
+		output.close();
+	}
+
 	@:allow(hxn.me.audio) function update(seconds:Float):Void {
 		if (!paused) {
 			var i = tracks.length;

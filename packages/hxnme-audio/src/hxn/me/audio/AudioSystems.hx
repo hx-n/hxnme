@@ -17,4 +17,8 @@ class AudioSystems {
 	@:system(Resume, description = "Continues the sound after the app comes back")
 	static function wake(audio:ResMut<Audio>)
 		audio.sleep(false);
+
+	@:system(Quit, description = "Stops the sound and closes the audio device")
+	static function close(audio:ResMut<Audio>)
+		audio.close();
 }

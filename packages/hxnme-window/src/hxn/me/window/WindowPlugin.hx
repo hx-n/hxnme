@@ -109,6 +109,7 @@ class WindowPlugin {
 			if (loop.lifecycle.running)
 				hxn.native.Emscripten.later(turn);
 			else {
+				loop.stop();
 				window.close();
 				this.window = null;
 			}
@@ -151,6 +152,7 @@ class WindowPlugin {
 			if (next < now)
 				next = now;
 		}
+		loop.stop();
 		window.close();
 		this.window = null;
 	}

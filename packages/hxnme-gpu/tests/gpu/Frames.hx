@@ -13,10 +13,10 @@ class Frames {
 	static final target = new RenderTarget(4, 4);
 	static final COLOR = [64, 128, 191, 255];
 	static var reading = false;
+	static final into = new Pass("check target", target, (_, _) -> {});
 
 	@:system(Start)
 	static function setup(gpu:ResMut<Gpu>) {
-		var into = new Pass("check target", target, (_, _) -> {});
 		into.clear = {r: 0.25, g: 0.5, b: 0.75, a: 1};
 		gpu.graph.add(into);
 		var frame = new Pass("check frame", null, (_, _) -> {});
@@ -45,6 +45,9 @@ class Frames {
 					Sys.println('the target is not ${COLOR.join(", ")}');
 					Sys.exit(1);
 				}
+			gpu.graph.remove(into);
+			target.close();
+			Sys.println('closed target: ${target.texture == null ? "no texture" : "still has a texture"}');
 			Sys.println("hxnme-gpu: " + hxn.me.Plugins.names.join(", "));
 			Sys.println("GPU checks passed");
 			state.quit();

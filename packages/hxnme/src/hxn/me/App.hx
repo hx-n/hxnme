@@ -45,7 +45,8 @@ class App {
 		Systems are static functions with `@:system`. The schedule has one
 		method for each phase. That method calls each system of the phase
 		once, in the order that hxnme resolved at compile time. Use it to run
-		the phases from a loop of your own. Each app calls `run` or `schedule`
+		the phases from a loop of your own, and call `quit()` after the last
+		frame. Each app calls `run` or `schedule`
 		one time only.
 	**/
 	public static macro function schedule(classes:Array<Expr>):Expr

@@ -5,7 +5,7 @@ package hxn.me;
 	sets `suspended`, `visible` and `focused` from the platform. When the app
 	is suspended, the loop runs the `Suspend` phase, and then no frame until
 	the app resumes. Systems call `quit` to stop the app after the current
-	frame.
+	frame, which then ends with the `Quit` phase.
 **/
 class Lifecycle {
 	/** False after a system calls `quit`, or after the platform closes the app. **/

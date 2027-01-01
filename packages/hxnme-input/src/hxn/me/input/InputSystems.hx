@@ -112,6 +112,14 @@ class InputSystems {
 			devices.snapshotted();
 	}
 
+	@:system(Quit, description = "Closes the gamepad")
+	static function close(devices:ResMut<Devices>) {
+		if (pad != null)
+			pad.close();
+		pad = null;
+		padId = -1;
+	}
+
 	// These constants are the kinds of `Gamepad.drain` records, in the order
 	// of `GamepadEvent`.
 	static inline final CONNECTED = 1;
