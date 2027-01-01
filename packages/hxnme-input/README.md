@@ -164,7 +164,7 @@ setting them allocates nothing. Effects read the current fields of the value:
 
 ```haxe
 @:system(Start)
-static function watch(input:Res<Input<Action>>, devices:Res<Devices>) {
+static function watch(input:ResMut<Input<Action>>, devices:ResMut<Devices>) {
 	var jump = input.signal(Jump);
 	hxn.Reactive.effect(() -> label.text = jump.value ? "Jumping" : "");
 
@@ -180,7 +180,8 @@ For keys held together, `@:shortcut` on an action is shorter, and players
 can rebind it. The devices signal is for code that reads the keys
 themselves.
 
-The plugin creates each signal the first time that code asks for it. It
+The plugin creates each signal the first time that code asks for it. This
+changes the resource, so the system takes it as `ResMut`. The plugin
 sets the signals in `Begin`, in one `hxn.Reactive.batch`, so that each
 effect runs at most once a frame. Until code asks for a signal, the plugin
 does no signal work. Systems that run each frame read `Input`, `Devices`

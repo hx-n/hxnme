@@ -113,7 +113,8 @@ The signals of the pointer and the devices carry the same object every
 frame, so setting them allocates nothing. Effects read the fields, for
 example `keys.value.key(ControlLeft) && keys.value.key(KeyS)`. For keys held
 together, use `@:shortcut` on an action instead. The plugin creates each
-signal on first use. It sets the signals in `Begin` in one
+signal on first use, so take the resource as `ResMut` to call these
+methods. It sets the signals in `Begin` in one
 `Reactive.batch`, so each effect runs at most once a frame. Systems read the
 resources directly.
 

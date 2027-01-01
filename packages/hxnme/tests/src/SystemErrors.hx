@@ -72,7 +72,10 @@ class SystemErrors {
 		var world = "class Item {\n\tpublic var size = 0;\n\tpublic function new() {}\n}\n\nclass World {\n\tpublic static var made = 0;\n"
 			+ "\tpublic var x = 0;\n\tpublic var items:Array<Item> = [];\n\tpublic var names:Map<String, Int> = [];\n"
 			+ "\tpublic var size(default, set) = 0;\n\tpublic function new() {}\n\tfunction set_size(v:Int):Int return size = v;\n"
-			+ "\tpublic inline function grow() x++;\n}\n";
+			+ "\tpublic inline function grow() x++;\n\tpublic function add() items.push(new Item());\n\tpublic function fill() add();\n"
+			+ "\tpublic function count():Int return items.length;\n\tpublic function even(n:Int) if (n > 0) odd(n - 1);\n"
+			+ "\tpublic function odd(n:Int) { if (n > 0) even(n - 1); x = n; }\n\tpublic static function empty(world:World) world.items.resize(0);\n"
+			+ "\tpublic static function make() made++;\n}\n";
 		function writes(what:String, body:String)
 			expect('a system writes through Res: $what', systems('
 				@:system(Update) static function a(world:hxn.me.Res<World>) { $body }
@@ -87,6 +90,14 @@ class SystemErrors {
 		writes("a local", "var same:World = world; same.x = 1;");
 		writes("an inline method", "world.grow();");
 		writes("a closure", "var later = () -> world.x = 1; later();");
+		function calls(what:String, body:String, through:String)
+			expect('a system writes through Res: $what', systems('
+				@:system(Update) static function a(world:hxn.me.Res<World>) { $body }
+			', ["World" => world]), once, 'Systems.a calls World.$through, which writes through `world`, which it takes as Res<World>: take it as ResMut<World>');
+		calls("a method", "world.add();", "add");
+		calls("a method that calls another", "world.fill();", "add");
+		calls("methods that call each other", "world.even(2);", "odd");
+		calls("a function that takes the resource", "World.empty(world);", "empty");
 		expect("a system pushes an event through Res", systems("
 			@:system(Update) static function a(events:hxn.me.Res<hxn.me.Events<Int>>) events.push(1);
 		"), once, "Systems.a writes through `events`, which it takes as Res<hxn.me.Events<Int>>: take it as ResMut<hxn.me.Events<Int>>");
@@ -100,7 +111,7 @@ class SystemErrors {
 				world.x = other.size;
 				world.items.push(new World.Item());
 				frames++;
-				var size = other.size;
+				var size = other.size + world.count();
 				size++;
 				var item:World.Item = other;
 				item = new World.Item();
@@ -108,7 +119,14 @@ class SystemErrors {
 			}
 		", ["World" => world]);
 		expect("a system keeps to its parameters", allowed, once, null, "Warning");
-		expect("the report lists the private state of a system", allowed, once, "Systems.a writes to the private static field Systems.frames", null, true);
+		expect("the report lists the private state of a system", allowed, once, "Systems.a writes to static fields that its parameters do not declare: Systems.frames", null, true);
+
+		expect("a system reads through a method", systems("
+			@:system(Update) static function a(world:hxn.me.Res<World>) world.count();
+		", ["World" => world]), once, null, "Warning");
+		expect("the report lists the static fields that a call writes", systems("
+			@:system(Update) static function a() World.make();
+		", ["World" => world]), once, "Systems.a calls World.make, which writes to static fields that its parameters do not declare: World.made", null, true);
 
 		var order = "class Draws {\n\t@:system(Update) static function draw(world:hxn.me.Res<World>) {}\n}\n";
 		var both = "hxn.me.App.schedule(Draws, Systems);";

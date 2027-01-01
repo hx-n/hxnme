@@ -104,14 +104,21 @@ The parameters of a system declare what the system reads and writes. After
 typing, the kernel checks the body of each system. Each of these is a
 compile error that points at the write:
 
-- The system writes through a `Res<T>`. Take the resource as `ResMut<T>`.
-- The system writes to a public static field, or to a static field of
-  another class. Keep the value in a resource.
+- The system writes through a `Res<T>`, or calls a function that does. Take
+  the resource as `ResMut<T>`.
+- The body of the system writes to a public static field, or to a static
+  field of another class. Keep the value in a resource.
 
 Writes are assignments to fields and elements, property setters, and the
-methods of arrays and maps that change them, such as `push` and `set`. The
-check includes what the body reaches through a local variable, a closure or
-an inline function. It does not follow calls to other functions.
+methods of arrays, maps and bytes that change them, such as `push` and
+`set`. The check includes what the body reaches through a local variable or a
+closure, and it follows calls into other functions. Methods that keep a
+result for later, such as one that makes an object on its first call, write
+too.
+
+Each of these ends the search: a function in a variable, a `Dynamic` value, an
+interface, an override, the object that a function returns, the standard
+library, and the native libraries of hxn.
 
 Systems can keep state in the private static fields of their own class. The
 parameters do not show that state.
@@ -124,7 +131,8 @@ Compile with `-D hxnme_effects` to get a warning for each of these:
   order, so the report leaves those pairs out. It also leaves out two systems
   that both write through a parameter that applies its changes later, such as
   `Commands`.
-- The system writes to a private static field of its own class.
+- The system writes to private static fields of its own class, or calls a
+  function that writes to static fields. The warning lists the fields.
 
 ## Timers
 

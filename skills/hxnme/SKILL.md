@@ -134,10 +134,12 @@ Each parameter of a system is a resource. `Res<T>` reads `T`, and
 static macro `create()`. That `create()` reads its type parameters from
 the expected type. The app has one instance of `T`. The kernel derives each system's
 reads and writes from these types. So if the system writes a resource,
-declare it as `ResMut<T>`. Writes through a `Res<T>`, to a public static
-field, or to a static field of another class are compile errors. Keep shared
-state in a resource. Compile with `-D hxnme_effects` to list the systems that
-share data without an order, and the private static fields that systems write.
+declare it as `ResMut<T>`. Writes through a `Res<T>` are compile errors, also
+in the functions that the system calls. Writes in the body of a system to a
+public static field, or to a static field of another class, are compile errors
+too. Keep shared state in a resource. Compile with `-D hxnme_effects` to list
+the systems that share data without an order, and the static fields that
+systems write.
 
 Systems can also take the system parameter types of plugins, such as
 `Query<...>` and `Commands` of hxnme-entities. Each type is a class with

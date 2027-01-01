@@ -37,7 +37,7 @@ class Script {
 	}
 
 	@:system(Start, description = "Prints the changes that the signals carry")
-	static function watch(input:Res<Input<Action>>, pointer:Res<Pointer>, devices:Res<Devices>) {
+	static function watch(input:ResMut<Input<Action>>, pointer:ResMut<Pointer>, devices:ResMut<Devices>) {
 		var jump = input.signal(Jump);
 		hxn.Reactive.effect(() -> Sys.println('signal: jump ${jump.value ? "down" : "up"}'));
 		var cursor = pointer.signal();

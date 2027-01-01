@@ -1,0 +1,242 @@
+package hxn.me.macro;
+
+#if macro
+import haxe.macro.Expr;
+import haxe.macro.Type;
+
+using haxe.macro.TypedExprTools;
+
+/** What a write changes: the object of the method, what an argument leads to, or what a static field holds. **/
+enum Target {
+	This;
+	Arg(index:Int);
+	Static(c:ClassType, field:ClassField);
+	Other;
+}
+
+/** One write of a function. `through` is the function that makes the write, if it is a function that this one calls. **/
+typedef Write = {
+	var to:Target;
+	var pos:Position;
+	var through:Null<String>;
+}
+
+/**
+	`Writes` finds what a function writes: fields and elements that it assigns,
+	properties that it sets, and arrays, maps and bytes that it changes. It
+	follows what a local variable holds, closures, and the calls of functions
+	that have a body. Haxe types an inline call as the body of the function.
+
+	The result leaves out what it cannot follow: functions in variables,
+	`Dynamic`, interfaces, overrides, and the object that a function returns.
+	It also stops at the standard library and at the native libraries of hxn,
+	whose code differs between targets.
+**/
+class Writes {
+	// The methods that change the object, of the classes that `follows` leaves out.
+	static final CHANGES = [
+		"Array" => [
+			"push", "pop", "shift", "unshift", "insert", "remove", "reverse", "sort", "splice", "resize"
+		],
+		"haxe.io.Bytes" => ["set", "blit", "fill", "setDouble", "setFloat", "setUInt16", "setInt32", "setInt64"],
+		"haxe.ds.List" => ["add", "push", "pop", "remove", "clear"]
+	];
+	static final MAP_CHANGES = ["set", "remove", "clear"];
+
+	// One write for each target of each function, by the name of the function.
+	static final known:Map<String, Array<Write>> = [];
+
+	// The functions whose bodies are open, with the writes found so far. Calls to them are recursive.
+	static final open:Map<String, {depth:Int, writes:Array<Write>}> = [];
+	static var depth = 0;
+
+	// The functions whose writes depend on an open function, which can still grow. `least` is the
+	// depth of the outermost open function that the result depends on.
+	static final pending:Map<String, {least:Int, writes:Array<Write>}> = [];
+	static inline final NONE = 0x7FFFFFFF;
+	static var least = NONE;
+
+	/** Returns the writes of the function `field` of `c`, with each place of a write. **/
+	public static function of(c:ClassType, field:ClassField):Array<Write>
+		return new Writes(c, field).writes;
+
+	/** Returns the name that an error gives the field `field` of `c`. **/
+	public static function name(c:ClassType, field:ClassField):String
+		return switch c.kind {
+			case KAbstractImpl(_.get() => a): a.pack.concat([a.name, field.name]).join(".");
+			case _: c.pack.concat([c.name, field.name]).join(".");
+		}
+
+	// Returns one write for each target that the function writes. Repeats the body of a
+	// recursive function until it finds no new write.
+	static function summary(c:ClassType, field:ClassField):Array<Write> {
+		if (!follows(c))
+			return [];
+		var key = c.module + "." + c.name + "." + field.name;
+		if (known.exists(key))
+			return known.get(key);
+		if (pending.exists(key)) {
+			var found = pending.get(key);
+			least = found.least < least ? found.least : least;
+			return found.writes;
+		}
+		if (open.exists(key)) {
+			var found = open.get(key);
+			least = found.depth < least ? found.depth : least;
+			return found.writes;
+		}
+		var outer = least;
+		var entry = {depth: depth++, writes: []};
+		open.set(key, entry);
+		while (true) {
+			least = NONE;
+			var found:Array<Write> = [];
+			for (write in of(c, field))
+				if (!Lambda.exists(found, w -> same(w.to, write.to)))
+					found.push(write);
+			var grew = found.length > entry.writes.length;
+			entry.writes = found;
+			if (least > entry.depth || !grew)
+				break;
+			if (least == entry.depth)
+				pending.clear();
+		}
+		open.remove(key);
+		depth--;
+		if (least < entry.depth)
+			pending.set(key, {least: least, writes: entry.writes});
+		else {
+			// Nothing outside depends on this function, so what depends on it is complete too.
+			if (least == entry.depth) {
+				for (name => found in pending)
+					known.set(name, found.writes);
+				pending.clear();
+			}
+			known.set(key, entry.writes);
+			least = NONE;
+		}
+		least = outer < least ? outer : least;
+		return entry.writes;
+	}
+
+	static function follows(c:ClassType):Bool
+		return !c.isExtern && !c.isInterface && switch c.pack {
+			case []: c.name != "Array" && c.name != "String";
+			case ["hxn"]: false;
+			case _ if (c.pack[0] == "hxn"): c.pack[1] == "me";
+			case _: !["haxe", "sys", "hl", "cpp", "cppia", "eval"].contains(c.pack[0]);
+		}
+
+	static function same(a:Target, b:Target):Bool
+		return switch [a, b] {
+			case [This, This]: true;
+			case [Arg(i), Arg(j)]: i == j;
+			case [Static(c, f), Static(d, g)]: f.name == g.name && c.module == d.module && c.name == d.name;
+			case _: false;
+		}
+
+	final writes:Array<Write> = [];
+
+	// What each argument and each local leads to, by the id of the variable.
+	final leads:Map<Int, Target> = [];
+
+	// The locals that the body assigns again. They can hold another object by then.
+	final assigned:Map<Int, Bool> = [];
+
+	function new(c:ClassType, field:ClassField) {
+		switch field.expr() {
+			case {expr: TFunction(f)}:
+				for (i => arg in f.args)
+					leads.set(arg.v.id, Arg(i));
+				findAssigned(f.expr);
+				visit(f.expr);
+			case _:
+		}
+	}
+
+	function findAssigned(e:TypedExpr) {
+		switch e.expr {
+			case TBinop(OpAssign | OpAssignOp(_), {expr: TLocal(v)}, _): assigned.set(v.id, true);
+			case _:
+		}
+		e.iter(findAssigned);
+	}
+
+	function visit(e:TypedExpr) {
+		switch e.expr {
+			case TVar(v, init) if (init != null && !assigned.exists(v.id)):
+				leads.set(v.id, lead(init));
+			case TBinop(OpAssign | OpAssignOp(_), target, _) | TUnop(OpIncrement | OpDecrement, _, target):
+				// Assigning a local changes what the local holds, and nothing else.
+				if (!target.expr.match(TLocal(_)))
+					add(lead(target), e.pos, null);
+			case TCall(callee, args):
+				call(callee, args, e.pos);
+			case TNew(_.get() => c, _, args) if (c.constructor != null):
+				apply(c, c.constructor.get(), null, args, e.pos);
+			case _:
+		}
+		e.iter(visit);
+	}
+
+	function call(callee:TypedExpr, args:Array<TypedExpr>, pos:Position) {
+		switch callee.expr {
+			case TField(target, FInstance(_.get() => c, _, _.get() => field)):
+				if (changes(c, field) || isSetter(field.name, c.fields.get()))
+					add(lead(target), pos, null);
+				else
+					apply(c, field, target, args, pos);
+			case TField(_, FStatic(_.get() => c, _.get() => field)):
+				if (c.kind.match(KAbstractImpl(_))
+					&& (isSetter(field.name, c.statics.get()) || (field.meta.has(":arrayAccess") && args.length > 2)))
+					add(lead(args[0]), pos, null);
+				else
+					apply(c, field, null, args, pos);
+			// The element writes of the typed buffers and vectors, for hxcpp and for HashLink.
+			case TField(target, FDynamic("__unsafe_set")):
+				add(lead(target), pos, null);
+			case TIdent(name) if (StringTools.startsWith(name, "$bset")):
+				add(lead(args[0]), pos, null);
+			case _:
+		}
+	}
+
+	// Adds the writes that a call of `field` makes to what this function can reach.
+	function apply(c:ClassType, field:ClassField, target:Null<TypedExpr>, args:Array<TypedExpr>, pos:Position) {
+		for (write in summary(c, field)) {
+			var through = write.through == null ? name(c, field) : write.through;
+			switch write.to {
+				case This if (target != null): add(lead(target), pos, through);
+				case Arg(i) if (i < args.length): add(lead(args[i]), pos, through);
+				case Static(_, _): add(write.to, pos, through);
+				case _:
+			}
+		}
+	}
+
+	function add(to:Target, pos:Position, through:Null<String>)
+		if (to != Other)
+			writes.push({to: to, pos: pos, through: through});
+
+	static function changes(c:ClassType, field:ClassField):Bool {
+		var path = c.pack.concat([c.name]).join(".");
+		return if (CHANGES.exists(path)) CHANGES.get(path).contains(field.name); else if (path == "haxe.IMap"
+			|| (c.pack.join(".") == "haxe.ds" && StringTools.endsWith(c.name, "Map"))) MAP_CHANGES.contains(field.name); else false;
+	}
+
+	static function isSetter(name:String, fields:Array<ClassField>):Bool
+		return StringTools.startsWith(name, "set_") && Lambda.exists(fields, f -> f.name == name.substr(4) && f.kind.match(FVar(_, AccCall)));
+
+	// Returns what `e` starts from, through any path of fields and elements.
+	function lead(e:TypedExpr):Target {
+		return switch e.expr {
+			case TLocal(v): leads.exists(v.id) ? leads.get(v.id) : Other;
+			case TConst(TThis | TSuper): This;
+			case TField(_, FStatic(_.get() => c, _.get() => field)) if (field.kind.match(FVar(_, _))): Static(c, field);
+			case TField(target, FInstance(_) | FAnon(_) | FDynamic(_)): lead(target);
+			case TArray(target, _) | TParenthesis(target) | TMeta(_, target) | TCast(target, _): lead(target);
+			case _: Other;
+		}
+	}
+}
+#end
