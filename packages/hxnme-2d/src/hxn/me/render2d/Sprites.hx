@@ -87,12 +87,18 @@ class Sprites {
 
 	public function new() {}
 
+	// Tweens change what shows, and not the state of the app. So fixed steps can start and stop
+	// them, and the two functions that read the time declare no effect. An inline call would
+	// lose that.
+
 	/** Returns the seconds of the app, which the tweens count. **/
-	public inline function seconds():Float
+	@:hxnme.effects()
+	public function seconds():Float
 		return time == null ? 0 : time.elapsed;
 
 	/** Returns the frames of the app, which the tweens with `frames` count. **/
-	public inline function frames():Float
+	@:hxnme.effects()
+	public function frames():Float
 		return time == null ? 0 : time.frame;
 
 	/**
@@ -431,9 +437,9 @@ class Sprites {
 
 	/** Ends the tweens that reached their values, and sends their events. `SpriteSystems` calls it once a frame. **/
 	@:allow(hxn.me.render2d) function settle(finished:Events<SpriteTweenFinished>):Void {
-		var k = 0;
+		var k = 0, frame = frames(), second = seconds();
 		while (k < tweenSlots.length) {
-			if ((tweenFrames[k] ? frames() : seconds()) < tweenEnds[k]) {
+			if ((tweenFrames[k] ? frame : second) < tweenEnds[k]) {
 				k++;
 				continue;
 			}

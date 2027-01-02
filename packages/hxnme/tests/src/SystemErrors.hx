@@ -154,6 +154,18 @@ class SystemErrors {
 			effect('a fixed step reads $clock', "Fixed", 'kept = $clock;', "fixed steps cannot read the clock. Use step and fixedElapsed of hxn.me.Time");
 		effect("a fixed step is random", "Fixed", "kept = roll();",
 			"Systems.a runs in Fixed and calls Systems.roll, which calls Math.random: fixed steps need random numbers from a seed. Keep the generator in a resource");
+		function frame(what:String, phase:String, body:String, error:Null<String>)
+			expect('effects: $what', systems('
+				static var kept:Float = 0;
+				static function move(time:hxn.me.Time) kept += time.delta;
+				@:system($phase) static function a(time:hxn.me.Res<hxn.me.Time>) { $body }
+			'), once, error == null ? null : 'Systems.a runs in Fixed and $error: fixed steps cannot depend on the lengths of frames. Use step and fixedElapsed of hxn.me.Time',
+				error == null ? "Systems.a runs in" : null);
+		for (field in ["delta", "elapsed", "alpha", "frame", "steps"])
+			frame('a fixed step reads Time.$field', "Fixed", 'kept = time.$field;', 'reads hxn.me.Time.$field');
+		frame("a fixed step calls a function that reads the frame", "Fixed", "move(time);", "calls Systems.move, which reads hxn.me.Time.delta");
+		frame("a fixed step reads its own time", "Fixed", "kept = time.step + time.fixedElapsed;", null);
+		frame("a frame reads its time", "Update", "move(time); kept = time.elapsed + time.alpha;", null);
 		effect("a frame is random and reads the clock", "Update", "kept = roll() + Std.random(3) + Sys.time();", null);
 		effect("the report lists files in a frame", "Update", "sys.io.File.getContent(\"a\");",
 			"Systems.a runs in Update and calls sys.io.File.getContent: files, processes and the network can stall the frame", true);
@@ -161,7 +173,7 @@ class SystemErrors {
 		expect("effects: an unknown effect", systems("
 			@:hxnme.effects(Magic) static function odd() {}
 			@:system(Update) static function a() odd();
-		"), once, "@:hxnme.effects takes Blocking, Clock, Random, IO");
+		"), once, "@:hxnme.effects takes Blocking, Clock, Frame, Random, IO");
 
 		var order = "class Draws {\n\t@:system(Update) static function draw(world:hxn.me.Res<World>) {}\n}\n";
 		var both = "hxn.me.App.schedule(Draws, Systems);";

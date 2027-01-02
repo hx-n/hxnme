@@ -21,6 +21,8 @@ class Game {
 		Sys.println('resumed at ${ms(time.elapsed)} ms');
 	}
 
+	// The step reads `steps` of the frame only to print it, so it declares no effect.
+	@:hxnme.effects()
 	@:system(Fixed)
 	static function step(time:Res<Time>) {
 		Sys.println('  fixed step ${time.steps}: ${ms(time.fixedElapsed)} ms');

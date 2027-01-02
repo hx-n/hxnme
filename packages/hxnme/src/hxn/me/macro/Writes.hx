@@ -15,6 +15,9 @@ enum Effect {
 	/** Reads the clock of the computer. **/
 	Clock;
 
+	/** Reads a value that depends on the lengths of the frames. **/
+	Frame;
+
 	/** Takes a number from a generator that the app does not seed. **/
 	Random;
 
@@ -25,14 +28,13 @@ enum Effect {
 /**
 	What a write changes: the object of the method, what an argument leads to,
 	or what a static field holds. `Uses` is an effect instead of a write. Its
-	`call` is the function outside the app that has the effect, or null if
-	`@:hxnme.effects` declares it.
+	`source` tells what has the effect, for example `calls Sys.sleep`.
 **/
 enum Target {
 	This;
 	Arg(index:Int);
 	Static(c:ClassType, field:ClassField);
-	Uses(effect:Effect, call:Null<String>);
+	Uses(effect:Effect, source:String);
 	Other;
 }
 
@@ -49,7 +51,8 @@ typedef Write = {
 	follows what a local variable holds, closures, and the calls of functions
 	that have a body. Haxe types an inline call as the body of the function.
 	It finds the effects of the function in the same way. `@:hxnme.effects`
-	on a function replaces the effects that its body has.
+	on a function replaces the effects that its body has, and on a variable
+	field gives the effects of reading it.
 
 	The result leaves out what it cannot follow: functions in variables,
 	`Dynamic`, interfaces, overrides, and the object that a function returns.
@@ -123,7 +126,7 @@ class Writes {
 	// recursive function until it finds no new write.
 	static function summary(c:ClassType, field:ClassField):Array<Write> {
 		if (!follows(c))
-			return [for (effect in declared(field)) {to: Uses(effect, null), pos: field.pos, through: null}];
+			return [for (effect in declared(field)) {to: Uses(effect, 'declares the effect $effect'), pos: field.pos, through: null}];
 		var key = c.module + "." + c.name + "." + field.name;
 		if (known.exists(key))
 			return known.get(key);
@@ -225,7 +228,7 @@ class Writes {
 
 	function new(c:ClassType, field:ClassField) {
 		for (effect in declared(field))
-			add(Uses(effect, null), field.pos, null);
+			add(Uses(effect, 'declares the effect $effect'), field.pos, null);
 		counts = !field.meta.has(DECLARED);
 		switch field.expr() {
 			case {expr: TFunction(f)}:
@@ -263,6 +266,9 @@ class Writes {
 						return;
 					case _:
 				}
+			case TField(_, FInstance(_.get() => c, _, _.get() => field) | FStatic(_.get() => c, _.get() => field)) if (field.kind.match(FVar(_, _))):
+				for (effect in declared(field))
+					add(Uses(effect, 'reads ${name(c, field)}'), e.pos, null);
 			case TNew(_.get() => c, _, args) if (c.constructor != null):
 				apply(c, c.constructor.get(), null, args, e.pos);
 			case _:
@@ -297,7 +303,7 @@ class Writes {
 				add(lead(target), pos, null);
 			// Haxe puts the body of `haxe.Timer.stamp` here for hxcpp.
 			case TField(_, FAnon(_.get() => {name: "__time_stamp"})):
-				add(Uses(Clock, "haxe.Timer.stamp"), pos, null);
+				add(Uses(Clock, "calls haxe.Timer.stamp"), pos, null);
 			case TIdent(name) if (StringTools.startsWith(name, "$bset")):
 				add(lead(args[0]), pos, null);
 			case _:
@@ -308,7 +314,7 @@ class Writes {
 	function apply(c:ClassType, field:ClassField, target:Null<TypedExpr>, args:Array<TypedExpr>, pos:Position) {
 		if (!follows(c))
 			for (effect in effects(c, field))
-				add(Uses(effect, name(c, field)), pos, null);
+				add(Uses(effect, 'calls ${name(c, field)}'), pos, null);
 		for (write in summary(c, field)) {
 			var through = write.through == null ? name(c, field) : write.through;
 			switch write.to {

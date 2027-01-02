@@ -120,8 +120,8 @@ Each of these ends the search: a function in a variable, a `Dynamic` value, an
 interface, an override, the object that a function returns, the standard
 library, and the native libraries of hxn.
 
-The kernel finds four effects in the same way: `Blocking`, `Clock`, `Random`
-and `IO`. Each of these is a compile error that points at the call:
+The kernel finds five effects in the same way: `Blocking`, `Clock`, `Frame`,
+`Random` and `IO`. Each of these is a compile error that points at the call:
 
 - The system runs in `Begin`, `Fixed`, `Update` or `Render`, and waits. For
   example, it calls `await()` on a future, `Sys.sleep`, or `wait` on a lock.
@@ -130,6 +130,9 @@ and `IO`. Each of these is a compile error that points at the call:
 - The system runs in `Fixed` and reads the clock, for example with
   `Sys.time()`, `haxe.Timer.stamp()` or `Date.now()`. Use `step` and
   `fixedElapsed` of `hxn.me.Time`.
+- The system runs in `Fixed` and reads `delta`, `elapsed`, `alpha`, `frame` or
+  `steps` of `hxn.me.Time`. These depend on the lengths of the frames. Use
+  `step` and `fixedElapsed` here too.
 - The system runs in `Fixed` and calls `Math.random()` or `Std.random()`. Keep
   a generator that starts from a seed in a resource.
 
@@ -139,8 +142,9 @@ future run later, so their effects do not count.
 
 `@:hxnme.effects` on a function declares its effects, and the kernel uses
 them in place of what the body does. It also declares the effects of a
-function that the search cannot follow, such as one of an interface. Without
-arguments, it declares that the function has none:
+function that the search cannot follow, such as one of an interface. On a
+variable field, it declares the effects of reading the field. Without
+arguments, it declares that there are none:
 
 ```haxe
 interface Storage {

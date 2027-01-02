@@ -12,8 +12,9 @@ using haxe.macro.TypedExprTools;
 	`Effects` makes sure that the body of each system keeps to the access that
 	its parameters declare. Systems cannot write through a `Res<T>`, and cannot
 	write to a static field, except to a private one of their own class. They
-	cannot wait in a phase of the frame, and cannot read the clock or use
-	unseeded random numbers in `Fixed`.
+	cannot wait in a phase of the frame. In `Fixed`, they cannot read the clock
+	or what depends on the lengths of frames, and cannot use unseeded random
+	numbers.
 
 	`Writes` finds the writes of a function, and follows the calls that it
 	makes. Writes that the system itself makes to a static field are errors.
@@ -88,15 +89,15 @@ class Effects {
 						if (!entry.fields.contains(name))
 							entry.fields.push(name);
 					}
-				case Uses(effect, call):
-					var calls = [write.through, call].filter(c -> c != null).join(", which calls ");
-					var message = '$id runs in $phase and ' + if (call != null) 'calls $calls:'; else (calls == "" ? "" : 'calls $calls, which ')
-						+ 'declares the effect $effect:';
+				case Uses(effect, source):
+					var message = '$id runs in $phase and ${write.through == null ? "" : 'calls ${write.through}, which '}$source:';
 					switch effect {
 						case Blocking if (FRAME.contains(phase)):
 							report('$message a frame cannot wait. Take the result of a future with then(), or wait in another phase', write.pos, true);
 						case Clock if (phase == "Fixed"):
 							report('$message fixed steps cannot read the clock. Use step and fixedElapsed of hxn.me.Time', write.pos, true);
+						case Frame if (phase == "Fixed"):
+							report('$message fixed steps cannot depend on the lengths of frames. Use step and fixedElapsed of hxn.me.Time', write.pos, true);
 						case Random if (phase == "Fixed"):
 							report('$message fixed steps need random numbers from a seed. Keep the generator in a resource', write.pos, true);
 						case IO if (reported() && FRAME.contains(phase)):
