@@ -137,7 +137,14 @@ reads and writes from these types. So if the system writes a resource,
 declare it as `ResMut<T>`. Writes through a `Res<T>` are compile errors, also
 in the functions that the system calls. Writes in the body of a system to a
 public static field, or to a static field of another class, are compile errors
-too. Keep shared state in a resource. Compile with `-D hxnme_effects` to list
+too. Keep shared state in a resource. Do not wait in `Begin`, `Fixed`,
+`Update` or `Render`: `await()`, `Sys.sleep` and lock waits are compile errors
+there, so take the result of a future with `then()`. Do not read the clock or
+call `Math.random()` in `Fixed`, which is a compile error too: use `step` and
+`fixedElapsed` of `Time`, and a generator with a seed in a resource.
+`@:hxnme.effects(Blocking, Clock, Random, IO)` on a function declares its
+effects in place of what its body does, and `@:hxnme.effects()` declares none.
+Compile with `-D hxnme_effects` to list
 the systems that share data without an order, and the static fields that
 systems write.
 

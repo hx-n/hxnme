@@ -42,6 +42,8 @@ class WorkerPool {
 		Calls `job(worker)` for each worker below `count`, and returns when all
 		of the calls finish. Rethrows the first exception that a call threw.
 	**/
+	// The jobs are work of the caller, so waiting for them is not a wait for something else.
+	@:hxnme.effects()
 	public function run(count:Int, job:Int->Void):Void {
 		if (count < 0 || count > size)
 			throw new haxe.exceptions.ArgumentException("count", 'a pool of $size workers cannot run $count jobs');

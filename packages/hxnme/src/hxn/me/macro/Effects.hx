@@ -11,20 +11,25 @@ using haxe.macro.TypedExprTools;
 /**
 	`Effects` makes sure that the body of each system keeps to the access that
 	its parameters declare. Systems cannot write through a `Res<T>`, and cannot
-	write to a static field, except to a private one of their own class.
+	write to a static field, except to a private one of their own class. They
+	cannot wait in a phase of the frame, and cannot read the clock or use
+	unseeded random numbers in `Fixed`.
 
 	`Writes` finds the writes of a function, and follows the calls that it
 	makes. Writes that the system itself makes to a static field are errors.
 	`-D hxnme_effects` warns about the other static fields that a system
-	writes, and about the systems that `Scheduler` finds without an order.
+	writes, about files and the network in a phase of the frame, and about the
+	systems that `Scheduler` finds without an order.
 **/
 class Effects {
+	static final FRAME = ["Begin", "Fixed", "Update", "Render"];
+
 	/** Tells whether the app compiles with `-D hxnme_effects`. **/
 	public static function reported():Bool
 		return Context.defined("hxnme_effects");
 
 	/** Checks each of `systems` after the compiler typed its body. **/
-	public static function check(systems:Array<{id:String, owner:String, name:String}>) {
+	public static function check(systems:Array<{id:String, owner:String, name:String, phase:String}>) {
 		var checked = false;
 		Context.onAfterTyping(_ -> {
 			if (checked)
@@ -35,13 +40,13 @@ class Effects {
 					case TInst(_.get() => c, _):
 						var field = Lambda.find(c.statics.get(), f -> f.name == system.name);
 						if (field != null)
-							checkSystem(system.id, c, field);
+							checkSystem(system.id, system.phase, c, field);
 					case _:
 				}
 		});
 	}
 
-	static function checkSystem(id:String, owner:ClassType, field:ClassField) {
+	static function checkSystem(id:String, phase:String, owner:ClassType, field:ClassField) {
 		var args = switch field.expr() {
 			case {expr: TFunction(f)}: f.args;
 			case _: return;
@@ -82,6 +87,21 @@ class Effects {
 						var name = Writes.name(c, f);
 						if (!entry.fields.contains(name))
 							entry.fields.push(name);
+					}
+				case Uses(effect, call):
+					var calls = [write.through, call].filter(c -> c != null).join(", which calls ");
+					var message = '$id runs in $phase and ' + if (call != null) 'calls $calls:'; else (calls == "" ? "" : 'calls $calls, which ')
+						+ 'declares the effect $effect:';
+					switch effect {
+						case Blocking if (FRAME.contains(phase)):
+							report('$message a frame cannot wait. Take the result of a future with then(), or wait in another phase', write.pos, true);
+						case Clock if (phase == "Fixed"):
+							report('$message fixed steps cannot read the clock. Use step and fixedElapsed of hxn.me.Time', write.pos, true);
+						case Random if (phase == "Fixed"):
+							report('$message fixed steps need random numbers from a seed. Keep the generator in a resource', write.pos, true);
+						case IO if (reported() && FRAME.contains(phase)):
+							report('$message files, processes and the network can stall the frame', write.pos, false);
+						case _:
 					}
 				case This | Other:
 			}

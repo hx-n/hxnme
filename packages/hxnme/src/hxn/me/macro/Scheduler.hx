@@ -130,7 +130,7 @@ class Scheduler {
 		for (i => system in systems)
 			system.index = i;
 		define(systems);
-		Effects.check([for (s in systems) {id: s.id, owner: s.owner, name: s.name}]);
+		Effects.check([for (s in systems) {id: s.id, owner: s.owner, name: s.name, phase: s.phase}]);
 		return macro new hxn.me.Schedule();
 	}
 

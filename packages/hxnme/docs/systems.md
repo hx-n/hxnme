@@ -120,6 +120,42 @@ Each of these ends the search: a function in a variable, a `Dynamic` value, an
 interface, an override, the object that a function returns, the standard
 library, and the native libraries of hxn.
 
+The kernel finds four effects in the same way: `Blocking`, `Clock`, `Random`
+and `IO`. Each of these is a compile error that points at the call:
+
+- The system runs in `Begin`, `Fixed`, `Update` or `Render`, and waits. For
+  example, it calls `await()` on a future, `Sys.sleep`, or `wait` on a lock.
+  Waiting stalls the frame, and a browser cannot wait. Take the result of a
+  future with `then()`.
+- The system runs in `Fixed` and reads the clock, for example with
+  `Sys.time()`, `haxe.Timer.stamp()` or `Date.now()`. Use `step` and
+  `fixedElapsed` of `hxn.me.Time`.
+- The system runs in `Fixed` and calls `Math.random()` or `Std.random()`. Keep
+  a generator that starts from a seed in a resource.
+
+Fixed steps that keep to these rules give the same result each time that they
+run with the same input. Functions that a system gives to a thread or to a
+future run later, so their effects do not count.
+
+`@:hxnme.effects` on a function declares its effects, and the kernel uses
+them in place of what the body does. It also declares the effects of a
+function that the search cannot follow, such as one of an interface. Without
+arguments, it declares that the function has none:
+
+```haxe
+interface Storage {
+	@:hxnme.effects(Blocking, IO)
+	function save(text:String):Void;
+}
+
+class Seed {
+	// The seed is random on purpose. The steps that use it are not.
+	@:hxnme.effects()
+	public static function next():Int
+		return Std.random(1 << 30);
+}
+```
+
 Systems can keep state in the private static fields of their own class. The
 parameters do not show that state.
 
@@ -133,6 +169,8 @@ Compile with `-D hxnme_effects` to get a warning for each of these:
   `Commands`.
 - The system writes to private static fields of its own class, or calls a
   function that writes to static fields. The warning lists the fields.
+- The system runs in a phase of the frame, and uses files, processes or the
+  network.
 
 ## Timers
 

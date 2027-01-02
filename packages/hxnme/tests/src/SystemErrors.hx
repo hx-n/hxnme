@@ -128,6 +128,41 @@ class SystemErrors {
 			@:system(Update) static function a() World.make();
 		", ["World" => world]), once, "Systems.a calls World.make, which writes to static fields that its parameters do not declare: World.made", null, true);
 
+		function effect(what:String, phase:String, body:String, error:Null<String>, report = false)
+			expect('effects: $what', systems('
+				static var kept:Float = 0;
+				static function load() Sys.sleep(1);
+				static function roll() return Math.random();
+				@:hxnme.effects(Blocking) static function declared() {}
+				@:hxnme.effects() static function excused() Sys.sleep(1);
+				@:system($phase) static function a() { $body }
+			'), once, error, error == null ? "Systems.a runs in" : null, report);
+		var wait = "a frame cannot wait. Take the result of a future with then(), or wait in another phase";
+		effect("a system sleeps", "Update", "Sys.sleep(1);", 'Systems.a runs in Update and calls Sys.sleep: $wait');
+		effect("a system waits for a future", "Render", "hxn.Future.resolved(1).await();", 'Systems.a runs in Render and calls hxn.Future.await: $wait');
+		effect("a system waits for a lock", "Begin", "new sys.thread.Lock().wait();", 'Systems.a runs in Begin and calls sys.thread.Lock.wait: $wait');
+		effect("a system calls a function that waits", "Fixed", "load();", 'Systems.a runs in Fixed and calls Systems.load, which calls Sys.sleep: $wait');
+		effect("a system calls a function that declares an effect", "Update", "declared();",
+			'Systems.a runs in Update and calls Systems.declared, which declares the effect Blocking: $wait');
+		effect("a function declares that it has none", "Update", "excused();", null);
+		effect("a system runs jobs on a pool", "Update", "new hxn.me.WorkerPool(1).run(1, _ -> {});", null);
+		effect("a job waits", "Update", "new hxn.me.WorkerPool(1).run(1, _ -> Sys.sleep(1));", 'Systems.a runs in Update and calls Sys.sleep: $wait');
+		effect("a system waits outside the frame", "Quit", "load(); hxn.Future.resolved(1).await();", null);
+		effect("a system waits on a thread", "Update", "sys.thread.Thread.create(() -> Sys.sleep(1));", null);
+		effect("a system handles a future", "Update", "hxn.Future.resolved(1).then(value -> kept = value);", null);
+		for (clock in ["Sys.time()", "haxe.Timer.stamp()", "Date.now().getTime()"])
+			effect('a fixed step reads $clock', "Fixed", 'kept = $clock;', "fixed steps cannot read the clock. Use step and fixedElapsed of hxn.me.Time");
+		effect("a fixed step is random", "Fixed", "kept = roll();",
+			"Systems.a runs in Fixed and calls Systems.roll, which calls Math.random: fixed steps need random numbers from a seed. Keep the generator in a resource");
+		effect("a frame is random and reads the clock", "Update", "kept = roll() + Std.random(3) + Sys.time();", null);
+		effect("the report lists files in a frame", "Update", "sys.io.File.getContent(\"a\");",
+			"Systems.a runs in Update and calls sys.io.File.getContent: files, processes and the network can stall the frame", true);
+		effect("a file in a frame compiles", "Update", "sys.io.File.getContent(\"a\");", null);
+		expect("effects: an unknown effect", systems("
+			@:hxnme.effects(Magic) static function odd() {}
+			@:system(Update) static function a() odd();
+		"), once, "@:hxnme.effects takes Blocking, Clock, Random, IO");
+
 		var order = "class Draws {\n\t@:system(Update) static function draw(world:hxn.me.Res<World>) {}\n}\n";
 		var both = "hxn.me.App.schedule(Draws, Systems);";
 		expect("the report lists two systems without an order", systems("
@@ -166,7 +201,7 @@ class SystemErrors {
 		}
 		File.saveContent(Path.join([dir, "Main.hx"]), 'class Main {\n\tstatic function main() {\n\t\t$run\n\t}\n}\n');
 		var args = [
-			"-cp", "../src", "--macro", "hxn.me.macro.Registry.install()", "-cp", dir, "-main", "Main", "-hl", Path.join([dir, "main.hl"])
+			"-cp", "../src", "--macro", "hxn.me.macro.Registry.install()", "-lib", "hxn", "-cp", dir, "-main", "Main", "-hl", Path.join([dir, "main.hl"])
 		];
 		if (report)
 			args = args.concat(["-D", "hxnme_effects"]);
