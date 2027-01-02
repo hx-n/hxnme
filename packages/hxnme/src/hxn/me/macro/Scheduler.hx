@@ -20,6 +20,9 @@ private typedef Parameter = {
 	var needs:Array<Type>;
 	var after:Null<String>;
 	var edge:Null<{relation:String, target:String, id:String}>;
+
+	// The type whose resources an `AllMut<T>` holds, or null for any other type.
+	var all:Null<Type>;
 }
 
 private typedef Ref = {
@@ -69,6 +72,9 @@ class Scheduler {
 	static inline final READS = ":hxnme.reads";
 	static inline final WRITES = ":hxnme.writes";
 	static inline final AFTER_SYSTEM = ":hxnme.afterSystem";
+
+	// The system parameter type that holds every resource of a kind.
+	static inline final ALL = "AllMut";
 
 	// The kernel's system that closes the assets, for an app that loads some.
 	static inline final ASSETS = "hxn.me.Assets";
@@ -129,9 +135,47 @@ class Scheduler {
 		systems = systems.concat(ofApp);
 		for (i => system in systems)
 			system.index = i;
+		findAll(systems);
 		define(systems);
 		Effects.check([for (s in systems) {id: s.id, owner: s.owner, name: s.name, phase: s.phase}]);
 		return macro new hxn.me.Schedule();
+	}
+
+	// Gives each `AllMut<T>` the resources of the other parameters that are a `T`, or an abstract over `T`.
+	static function findAll(systems:Array<System>) {
+		var params = [for (s in systems) for (p in s.params) p];
+		var resources = new Map<String, Type>();
+		var keys = [];
+		function add(key:String, type:Type)
+			if (!resources.exists(key)) {
+				resources.set(key, type);
+				keys.push(key);
+			}
+		for (p in params)
+			if (p.parameter == null)
+				add(p.key, p.type);
+			else
+				for (need in p.parameter.needs)
+					add(TypeTools.toString(need), need);
+		for (p in params)
+			if (p.parameter != null && p.parameter.all != null) {
+				var kind = TypeTools.toString(Context.follow(p.parameter.all));
+				for (key in keys)
+					if (TypeTools.toString(underlying(resources.get(key))) == kind) {
+						p.parameter.needs.push(resources.get(key));
+						p.parameter.reads.push(key);
+						p.parameter.writes.push(key);
+					}
+			}
+	}
+
+	// Returns the type that holds the values of `type` at run time, past typedefs and one abstract.
+	static function underlying(type:Type):Type {
+		return switch Context.follow(type) {
+			case TAbstract(_.get() => a, params) if (!a.meta.has(":coreType")):
+				Context.follow(TypeTools.applyTypeParameters(a.type, a.params, params));
+			case other: other;
+		}
 	}
 
 	static function takesAssets(system:System):Bool
@@ -272,6 +316,21 @@ class Scheduler {
 			case TAbstract(_.get() => {pack: ["hxn", "me"], name: name}, [resource]) if (name == "Res" || name == "ResMut"):
 				checkResource(resource, at);
 				{write: name == "ResMut", type: resource, key: TypeTools.toString(resource), parameter: null};
+			case TInst(_.get() => {pack: ["hxn", "me"], name: ALL}, [all]):
+				var followed = Context.follow(type);
+				{
+					write: false,
+					type: followed,
+					key: TypeTools.toString(followed),
+					parameter: {
+						reads: [],
+						writes: [],
+						needs: [],
+						after: null,
+						edge: null,
+						all: all
+					}
+				};
 			case TInst(_.get() => c, _) if (c.meta.has(PARAMETER)):
 				var followed = Context.follow(type);
 				var key = TypeTools.toString(followed);
@@ -302,7 +361,8 @@ class Scheduler {
 						writes: strings(c.meta.extract(WRITES)),
 						needs: needs,
 						after: after,
-						edge: edge
+						edge: edge,
+						all: null
 					}
 				};
 			case _: null;
@@ -580,6 +640,10 @@ class Scheduler {
 				case _: throw "unreachable";
 			}
 			var args = [for (need in p.parameter.needs) macro $i{names.get(TypeTools.toString(need))}];
+			if (p.parameter.all != null) {
+				var item = Context.toComplexType(p.parameter.all);
+				args = [macro $a{args.map(arg -> macro(cast $arg : $item))}];
+			}
 			creates.push(macro $i{name} = ${{expr: ENew(path, args), pos: pos}});
 		}
 		fields.push({

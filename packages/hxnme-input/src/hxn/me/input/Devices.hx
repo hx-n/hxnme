@@ -57,12 +57,15 @@ class Devices {
 		the signal on its first call.
 	**/
 	public function signal():hxn.Signal<Devices> {
-		if (stream == null) {
+		if (stream == null)
 			stream = new hxn.Signal(this, InputState.never);
-			InputState.watched++;
-		}
 		return stream;
 	}
+
+	// Returns whether code asked for the signal.
+	@:allow(hxn.me.input)
+	inline function watched():Bool
+		return stream != null;
 
 	@:allow(hxn.me.input)
 	function begin():Void {

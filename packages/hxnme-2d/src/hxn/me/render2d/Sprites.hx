@@ -560,11 +560,15 @@ class Sprites {
 	/** Writes the glyph instances of each text that moved, changed or was laid out again, and the sprites of regions that changed, before the renderer uploads them. **/
 	@:allow(hxn.me.render2d) function refresh():Void {
 		for (entry in texts)
-			entry.refresh(groups);
-		if (regionChanges != Region.changes) {
-			regionChanges = Region.changes;
+			entry.refresh(groups, ends);
+		var changed = false;
+		for (group in groups)
+			if (group.regionChanges != group.texture.regionChanges) {
+				group.regionChanges = group.texture.regionChanges;
+				changed = true;
+			}
+		if (changed)
 			refreshRegions();
-		}
 	}
 
 	// Writes the part of the texture and the pivot of each sprite of a region again. The sprites keep their size and place.
@@ -582,7 +586,8 @@ class Sprites {
 				resize(sprite, group.instances.get(Instances.RECT, i, 2), group.instances.get(Instances.RECT, i, 3));
 		}
 
-	var regionChanges = 0;
+	// Holds the glyphs of one text at the end of its tween, while the text writes its instances.
+	final ends = new Instances(16);
 
 	static inline function setTint(instances:Instances, i:Int, color:Int, alpha:Float):Void
 		instances.set(Instances.COLOR, i, ((color >> 16) & 0xFF) / 255, ((color >> 8) & 0xFF) / 255, (color & 0xFF) / 255, alpha);
@@ -603,6 +608,9 @@ class SpriteGroup {
 	final shadows:Bool;
 	final instances = new Instances(64);
 
+	// Holds the count of region changes of the texture when the sprites last took their regions.
+	var regionChanges:Int;
+
 	// Holds the slot of the sprite at each index.
 	final slots:Array<Int> = [];
 
@@ -619,6 +627,7 @@ class SpriteGroup {
 	function new(texture:Texture, layer:Int, plane:Null<Plane>, clip:Null<Clip>, shadows = false) {
 		this.shadows = shadows;
 		this.texture = texture;
+		regionChanges = texture.regionChanges;
 		this.layer = layer;
 		this.plane = plane;
 		this.clip = clip;
@@ -678,8 +687,6 @@ private class TextEntry {
 	var duration = 0.0;
 	var mode = 0.0;
 
-	// Holds the glyphs of the text at the end of its tween.
-	static final ends = new Instances(16);
 	// Holds the layout that the glyph instances show.
 	var shown:Null<PreparedText>;
 
@@ -695,8 +702,8 @@ private class TextEntry {
 		this.clip = clip;
 	}
 
-	// Writes the glyph instances again if the text changed or was laid out again, and keeps each group on its atlas's current texture.
-	function refresh(store:Array<SpriteGroup>):Void {
+	// Writes the glyph instances again if the text changed or was laid out again, and keeps each group on its atlas's current texture. Overwrites `ends`.
+	function refresh(store:Array<SpriteGroup>, ends:Instances):Void {
 		var laid = text.layout();
 		if (stale || laid != shown) {
 			stale = false;

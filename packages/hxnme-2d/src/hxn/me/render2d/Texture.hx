@@ -26,11 +26,11 @@ class Texture {
 	var format:TextureFormat;
 	var pixels:Null<Bytes>;
 
-	// Holds the textures that closed or that `adopt` changed. `release` retires their GPU textures at the start of the next frame, because draws earlier in the frame still use them.
-	static final retired:Array<Texture> = [];
+	// Counts the changes of the regions of this texture.
+	@:allow(hxn.me.render2d) var regionChanges = 0;
 
-	// Holds the GPU textures that `adopt` replaced.
-	static final replaced:Array<GpuTexture> = [];
+	// Holds the GPU textures that `adopt` replaced. `release` retires them at the start of the next frame, because draws earlier in the frame still use them.
+	var replaced:Array<GpuTexture> = [];
 
 	// Holds the writes to parts of the texture that wait for the next upload.
 	var patches:Array<Patch>;
@@ -62,6 +62,7 @@ class Texture {
 		made.pixels = check(width, height, pixels, 1);
 		made.format = R8Unorm;
 		made.patches = [];
+		made.replaced = [];
 		return made;
 	}
 
@@ -90,7 +91,6 @@ class Texture {
 		closed = true;
 		pixels = null;
 		patches.resize(0);
-		retired.push(this);
 	}
 
 	// Gives this texture the image of `by`, a texture that nothing draws yet. Everything that draws this texture then shows that image.
@@ -104,22 +104,20 @@ class Texture {
 			return;
 		replaced.push(texture);
 		texture = null;
-		retired.push(this);
 	}
 
-	// Retires the GPU textures that closed or were replaced before this frame, and returns their textures.
-	@:allow(hxn.me.render2d) static function release(gpu:Gpu):Array<Texture> {
-		var released = retired.copy();
-		for (t in released)
-			if (t.closed && t.texture != null) {
-				gpu.retire(t.texture);
-				t.texture = null;
-			}
+	// Retires the GPU textures that `adopt` replaced, and the current one if the texture closed. Returns whether there were any.
+	@:allow(hxn.me.render2d) function release(gpu:Gpu):Bool {
+		if (!closed && replaced.length == 0)
+			return false;
 		for (old in replaced)
 			gpu.retire(old);
-		retired.resize(0);
 		replaced.resize(0);
-		return released;
+		if (closed && texture != null) {
+			gpu.retire(texture);
+			texture = null;
+		}
+		return true;
 	}
 
 	// Returns the GPU texture, made and uploaded on first use, or null for a texture closed before it was uploaded.

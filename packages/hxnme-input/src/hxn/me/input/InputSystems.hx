@@ -1,5 +1,6 @@
 package hxn.me.input;
 
+import hxn.me.AllMut;
 import hxn.me.Events;
 import hxn.me.ResMut;
 import hxn.me.Res;
@@ -11,7 +12,7 @@ import hxn.window.PhysicalKey;
 class InputSystems {
 	@:system(Begin, after = hxn.me.window.WindowPlugin, description = "Reads window and gamepad events into the devices, the pointer and each action set")
 	static function read(events:Res<Events<Event>>, devices:ResMut<Devices>, pointer:ResMut<Pointer>, gamepad:ResMut<FirstGamepad>,
-			signals:ResMut<InputSignals>) {
+			sets:AllMut<InputState>, signals:ResMut<InputSignals>) {
 		pointer.begin();
 		devices.begin();
 		for (event in events)
@@ -41,9 +42,9 @@ class InputSystems {
 				case _:
 			}
 		gamepad.read(devices);
-		for (state in InputState.all)
+		for (state in sets)
 			state.update(devices);
-		signals.publish(devices, pointer);
+		signals.publish(devices, pointer, sets);
 	}
 
 	// Returns the character of a key, or 0 for a key that does not type one

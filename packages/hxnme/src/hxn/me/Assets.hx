@@ -41,16 +41,12 @@ class Assets {
 	var source:Null<AssetSource>;
 
 	#if hxnme_dev
-	/** The assets of the app, for `hxn.me.dev.Session`. **/
-	@:allow(hxn.me) static var current:Null<Assets> = null;
-
 	// Holds the files that changed while the app runs, by path.
 	final changed = new Map<String, Bytes>();
 	#end
 
 	public function new() {
 		#if hxnme_dev
-		current = this;
 		for (path => bytes in hxn.me.dev.Session.opening)
 			changed.set(path, bytes);
 		#end

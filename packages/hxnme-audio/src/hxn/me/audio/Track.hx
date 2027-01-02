@@ -10,14 +10,12 @@ class Track {
 	// The frames of one write to the stream.
 	static inline final CHUNK = 1024;
 
-	// The writing buffer of every track, because only one track writes at a time.
-	static final chunk = Bytes.alloc(CHUNK * 2 * 4);
-	static final monoChunk = Bytes.alloc(CHUNK * 4);
-
 	final wave:Wave;
 	final stream:AudioStream;
 	final gain:Float;
 	final looping:Bool;
+	// Holds the samples of one write to the stream.
+	final chunk:Bytes;
 	// The next frame of `wave` to send.
 	var next = 0;
 	var sent = false;
@@ -29,6 +27,7 @@ class Track {
 		this.wave = wave;
 		gain = options.gain;
 		looping = options.looping;
+		chunk = Bytes.alloc(CHUNK * wave.channels * 4);
 		level = options.fade > 0 ? 0 : 1;
 		slope = options.fade > 0 ? 1 / options.fade : 0;
 		stream = output.stream(wave.rate, wave.channels, Std.int(Math.max(wave.rate / 2, CHUNK * 2)), {bus: options.bus.index, gain: gain * level});
@@ -62,10 +61,9 @@ class Track {
 	}
 
 	function feed():Void {
-		var bytes = wave.channels == 1 ? monoChunk : chunk;
 		while (!sent && (stream.availableFrames() : Int) >= CHUNK) {
-			var count = fill(bytes);
-			var accepted:Int = stream.write(count == CHUNK ? bytes : bytes.sub(0, count * wave.channels * 4));
+			var count = fill(chunk);
+			var accepted:Int = stream.write(count == CHUNK ? chunk : chunk.sub(0, count * wave.channels * 4));
 			next += accepted;
 			if (looping)
 				next %= wave.frames;

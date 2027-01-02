@@ -189,6 +189,19 @@ class SystemErrors {
 			"World" => world,
 			"Draws" => StringTools.replace(order, "(Update)", "(Update, before = Systems.look)")
 		]), both, null, "both use", true);
+
+		var kinds = [
+			"Kind" => "class Kind {\n\tpublic var x = 0;\n\tpublic function new() {}\n}\n",
+			"Pair" => "abstract Pair<T>(Kind) {\n\tpublic function new() this = new Kind();\n\tpublic static inline function create<T>():Pair<T> return new Pair();\n}\n",
+			"Draws" => "class Draws {\n\t@:system(Update) static function draw(one:hxn.me.Res<Pair<Int>>, two:hxn.me.Res<Pair<String>>, other:hxn.me.Res<Counter>) {}\n}\n",
+			"Counter" => "class Counter {\n\tpublic function new() {}\n}\n"
+		];
+		expect("AllMut writes each resource of its type", systems("
+			@:system(Update) static function a(kinds:hxn.me.AllMut<Kind>) for (kind in kinds) kind.x = 1;
+		", kinds), both, "Systems.a and Draws.draw both use Pair<Int>, Pair<String>, and no constraint orders them", null, true);
+		expect("AllMut is empty without a resource of its type", systems("
+			@:system(Update) static function a(kinds:hxn.me.AllMut<Kind>) for (kind in kinds) kind.x = 1;
+		", ["Kind" => kinds["Kind"]]), once, null, "both use", true);
 	}
 
 	// The source files of an app: `Systems` with the fields `body`, and `extra`.

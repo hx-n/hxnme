@@ -35,7 +35,7 @@ class Table {
 
 	/** Returns true if the table has the component `id`. **/
 	public inline function has(id:Int):Bool
-		return id < columnOf.length && columnOf[id] >= 0;
+		return columnOf[id] >= 0;
 
 	/** Returns the column of the component `id`. The table must have it. **/
 	public inline function column(id:Int):Column

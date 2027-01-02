@@ -52,6 +52,18 @@ expected type, so the abstract can read its type parameters at compile time.
 fields of `T`, and convert to `T`. The kernel records the reads and the
 writes of each system from these parameter types, and the dump shows them.
 
+`hxn.me.AllMut<T>` holds every resource of the app that is a `T`, or an
+abstract over `T`. Systems that update all resources of one kind take it. For
+example, hxnme-input takes `AllMut<InputState>` to update each `Input<A>`.
+The system reads and writes each resource that it holds:
+
+```haxe
+@:system(Begin)
+static function read(devices:Res<Devices>, sets:AllMut<InputState>)
+	for (set in sets)
+		set.update(devices);
+```
+
 Systems can also take the system parameter types of plugins, such as
 `Query<...>` and `Commands` of
 [hxnme-entities](../../hxnme-entities/README.md). The schedule creates one

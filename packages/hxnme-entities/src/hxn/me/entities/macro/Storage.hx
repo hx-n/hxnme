@@ -430,25 +430,24 @@ class Storage {
 			pos: pos
 		};
 		var definition = macro class Column {
-			static var id = -1;
+			// Has no initializer, because `__init__` sets it before static initializers run.
+			static var id:Int;
 			static final FIELDS:Array<String> = $v{sceneFields};
+
+			// The numbers of the components that an entity gets with this one.
+			static final REQUIRES:Array<Int> = $a{requiredIds};
 
 			var capacity = 0;
 
-			// Lists the component for scenes before any static initializer runs.
 			static function __init__()
-				hxn.me.entities.Components.declare($v{path}, $v{key}, componentId, $v{factNames});
+				id = hxn.me.entities.Components.declare($v{path}, $v{key}, create, requires, $v{factNames});
 
-			/** Returns the number of the component, and gives it one the first time. **/
-			public static function componentId():Int {
-				if (id < 0)
-					id = hxn.me.entities.Components.register($v{path}, $v{key}, create, requires);
+			/** Returns the number of the component. **/
+			public static function componentId():Int
 				return id;
-			}
 
-			// Returns the numbers of the components that an entity gets with this one.
 			static function requires():Array<Int>
-				return $a{requiredIds};
+				return REQUIRES;
 
 			public function read(value:Dynamic, reader:hxn.me.entities.SceneReader):Void
 				$readBody;

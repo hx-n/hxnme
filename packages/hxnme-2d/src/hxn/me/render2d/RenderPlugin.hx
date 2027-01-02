@@ -42,7 +42,7 @@ class RenderPlugin {
 	}
 
 	@:system(Render, before = GpuPlugin.present, description = "Uploads the instances, the changed sprites and each camera's matrix for this frame")
-	static function upload(gpu:Res<Gpu>, cameras:Res<Cameras>, draw:Res<Draw>, sprites:Res<Sprites>, display:Res<Display>, open:ResMut<OpenRenderer>) {
+	static function upload(gpu:Res<Gpu>, cameras:Res<Cameras>, draw:Res<Draw>, sprites:ResMut<Sprites>, display:Res<Display>, open:ResMut<OpenRenderer>) {
 		var state:Gpu = gpu;
 		if (!state.ready())
 			return;

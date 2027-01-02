@@ -6,8 +6,8 @@ package hxn.me.input;
 	key, the button or the axis. For a shortcut, the code is its index in
 	`shortcuts`, where each shortcut is a list of parts: physical keys,
 	modifiers of the window's modifier state, and characters that held keys
-	type. The shortcut is down while every part is. The input plugin updates
-	every state in `Begin`.
+	type. The shortcut is down while every part is. The input plugin takes
+	every state as `AllMut<InputState>`, and updates it in `Begin`.
 **/
 class InputState {
 	public static inline final KEY = 1;
@@ -23,17 +23,6 @@ class InputState {
 	// family.
 	public static inline final CONFIRM = 100;
 	public static inline final CANCEL = 101;
-
-	// `all` lists each state of the app, so that the input plugin can update them.
-	@:allow(hxn.me.input)
-	static final all:Array<InputState> = [];
-
-	// `watched` counts the signals that code asked for. While it is 0, no
-	// signal work runs. It lives here, and not in InputSystems, because
-	// `Input.create` loads this class in the macro context, which cannot load
-	// hxn-window's natives.
-	@:allow(hxn.me.input)
-	static var watched = 0;
 
 	// `never` is the equality test of a signal that carries a changing object.
 	// It always returns false, so each `set` reaches the readers.
@@ -59,7 +48,6 @@ class InputState {
 		before = [for (_ in bindings) false];
 		pressedNow = [for (_ in bindings) false];
 		releasedNow = [for (_ in bindings) false];
-		all.push(this);
 	}
 
 	public inline function isPressed(action:Int):Bool
@@ -78,12 +66,15 @@ class InputState {
 		if (signals == null)
 			signals = [for (_ in bindings) null];
 		var signal = signals[action];
-		if (signal == null) {
+		if (signal == null)
 			signal = signals[action] = new hxn.Signal(down[action]);
-			InputState.watched++;
-		}
 		return signal;
 	}
+
+	// Returns whether code asked for a signal of an action.
+	@:allow(hxn.me.input)
+	inline function watched():Bool
+		return signals != null;
 
 	// Sets each signal that code asked for to whether its action is down.
 	@:allow(hxn.me.input)

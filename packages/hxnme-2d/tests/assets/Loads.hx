@@ -33,6 +33,8 @@ class Loads {
 	static var changed = -1;
 	// The number of frames in which the image changes.
 	static inline final CHANGES = 20;
+	// Holds the GPU textures of the images that `green` replaced.
+	static final replaced:Array<hxn.gpu.Texture> = [];
 	static var failed = 0;
 
 	@:system(Start)
@@ -147,6 +149,8 @@ class Loads {
 		var pixels = Bytes.alloc(80 * 40 * 4);
 		for (i in 0...80 * 40)
 			pixels.setInt32(i * 4, 0xFF00FF00);
+		if (sheet.texture.texture != null)
+			replaced.push(sheet.texture.texture);
 		@:privateAccess sheet.texture.adopt(new Texture(80, 40, pixels));
 	}
 
@@ -157,6 +161,11 @@ class Loads {
 		expect("sprite of the store in the new image", 40, 80, [0, 255, 0]);
 		expect("left of its new pivot", 30, 80, [0, 0, 0]);
 		expect("shadow of that sprite", 56, 80, [255, 255, 255]);
+		// Closed GPU textures hold no driver object.
+		var open = replaced.filter(t -> @:privateAccess t.native != null).length;
+		Sys.println('GPU textures of the images before: ${open == 0 && replaced.length == CHANGES ? "closed" : '$open of ${replaced.length} open'}');
+		if (open > 0 || replaced.length != CHANGES)
+			failed++;
 		// Releasing the atlas closes its texture, which the atlas held through its asset context.
 		var texture = atlas.value.texture;
 		atlas.release();

@@ -68,7 +68,7 @@ class AppLoop {
 			return false;
 		hxn.Loop.sync();
 		#if hxnme_dev
-		hxn.me.dev.Session.frame();
+		hxn.me.dev.Session.frame(phases.resource(Assets));
 		#elseif (hl && hxnme_reload)
 		hl.Api.checkReload();
 		#end

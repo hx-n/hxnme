@@ -66,10 +66,8 @@ class Region {
 		v1 = (y + height) / texture.height;
 	}
 
-	// Counts the calls of `adopt`, so that `Sprites` knows when to write its regions again.
-	@:allow(hxn.me.render2d) static var changes(default, null) = 0;
-
 	// Gives this region the rectangle, the borders and the pivot of `by`, a region of the same texture.
+	// The texture counts the change, so that `Sprites` writes its regions again.
 	@:allow(hxn.me.render2d) function adopt(by:Region):Void {
 		x = by.x;
 		y = by.y;
@@ -85,6 +83,6 @@ class Region {
 		v0 = by.v0;
 		u1 = by.u1;
 		v1 = by.v1;
-		changes++;
+		texture.regionChanges++;
 	}
 }

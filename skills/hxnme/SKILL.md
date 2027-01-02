@@ -149,6 +149,10 @@ Compile with `-D hxnme_effects` to list
 the systems that share data without an order, and the static fields that
 systems write.
 
+`hxn.me.AllMut<T>` holds every resource that is a `T`, or an abstract over
+`T`, and counts as a write of each. Loop over it in a system that updates all
+resources of one kind, such as each action set of hxnme-input.
+
 Systems can also take the system parameter types of plugins, such as
 `Query<...>` and `Commands` of hxnme-entities. Each type is a class with
 `@:hxnme.parameter`, whose constructor takes resources. The schedule

@@ -24,12 +24,12 @@ class Session {
 	/** Holds the files of the first update if it arrived before `Assets` was made. **/
 	@:allow(hxn.me) static final opening = new Map<String, Bytes>();
 
-	/** Takes the updates that arrived. The app loop calls it at the start of each frame. **/
-	public static function frame():Void {
+	/** Takes the updates that arrived. The app loop calls it at the start of each frame. `assets` is null if no system takes `Assets`. **/
+	public static function frame(assets:Null<Assets>):Void {
 		if (!started) {
 			started = true;
 			connect();
-			open();
+			open(assets);
 		}
 		if (channel == null)
 			return;
@@ -39,7 +39,7 @@ class Session {
 		catch (_:haxe.Exception)
 			channel = null;
 		if (current == null && updates.length > 0)
-			begin(updates.shift());
+			begin(updates.shift(), assets);
 		if (current != null && ready) {
 			var update = current;
 			current = null;
@@ -65,10 +65,9 @@ class Session {
 		}
 	}
 
-	static function begin(update:Update) {
+	static function begin(update:Update, assets:Null<Assets>) {
 		current = update;
 		ready = false;
-		var assets = Assets.current;
 		if (assets == null) {
 			for (path in update.files.keys())
 				restart('$path changed');
@@ -80,7 +79,7 @@ class Session {
 	// Waits for the update that the command sends first, and puts its files in place
 	// before the app loads an asset. A restarted app then starts with the files that
 	// changed, and none of them counts as a change.
-	static function open() {
+	static function open(assets:Null<Assets>) {
 		var end = haxe.Timer.stamp() + WAIT;
 		while (channel != null && haxe.Timer.stamp() < end) {
 			var messages = try channel.receive() catch (_:haxe.Exception) {
@@ -97,7 +96,6 @@ class Session {
 			if (!first.start)
 				return;
 			updates.shift();
-			var assets = Assets.current;
 			if (assets != null)
 				assets.start(first.files);
 			else

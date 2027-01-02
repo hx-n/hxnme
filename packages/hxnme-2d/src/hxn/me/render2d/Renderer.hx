@@ -52,6 +52,8 @@ class Renderer {
 	// Holds the index of the set for this frame.
 	var set = 0;
 	final views = new ObjectMap<Camera, View>();
+	// Holds the textures that the renderer uploaded and that did not close, so that `release` finds those that change.
+	final textures:Array<Texture> = [];
 	final params = Bytes.alloc(Shader.PARAMS_SIZE);
 	final matrix = [for (_ in 0...16) 0.0];
 	final model = [for (_ in 0...16) 0.0];
@@ -101,7 +103,14 @@ class Renderer {
 			device.writeBuffer(own[i], 0, instances.fields[i].sub(0, instances.length * Instances.stride(i)));
 		for (run in draw.runs)
 			if (run.texture != null)
-				run.texture.upload(device);
+				use(run.texture);
+	}
+
+	// Returns the GPU texture of `image`, uploaded on first use, or null if `image` closed before its upload.
+	function use(image:Texture):Null<GpuTexture> {
+		if (image.texture == null && !image.closed && !textures.contains(image))
+			textures.push(image);
+		return image.upload(device);
 	}
 
 	// Makes a zeroed buffer of the tween field for `capacity` instances, and puts it in the sets that have buffers.
@@ -137,7 +146,7 @@ class Renderer {
 				group.settle(set);
 				continue;
 			}
-			group.texture.upload(device);
+			use(group.texture);
 			var own = group.buffers[set];
 			if (instances.capacity > group.capacities[set]) {
 				// New buffers start empty, so every instance is uploaded.
@@ -254,10 +263,16 @@ class Renderer {
 
 	/** Retires the GPU textures of the textures that closed or changed before this frame, and their bind groups. **/
 	public function release():Void {
-		var released = Texture.release(gpu);
-		if (released.length > 0)
+		var i = textures.length;
+		while (i-- > 0) {
+			var t = textures[i];
+			if (!t.release(gpu))
+				continue;
 			for (view in views)
-				view.forget(released, gpu);
+				view.forget(t, gpu);
+			if (t.closed)
+				textures.splice(i, 1);
+		}
 	}
 
 	/** Retires every GPU object of the renderer, and the textures that it drew. **/
@@ -291,7 +306,9 @@ class Renderer {
 			gpu.retire(pipeline);
 		gpu.retire(sampler);
 		gpu.retire(shader);
-		Texture.release(gpu);
+		for (t in textures)
+			t.release(gpu);
+		textures.resize(0);
 	}
 
 	// Draws the sprite groups in the camera's layers that hold shadows, or the groups that do not.
@@ -304,7 +321,7 @@ class Renderer {
 	function drawRange(view:View, pass:RenderPass, pipeline:RenderPipeline, plane:Null<Plane>, clip:Null<Clip>, image:Texture, source:Array<Buffer>,
 			start:Int, count:Int):Void {
 		// Textures closed before their upload draw nothing.
-		if (image.upload(device) == null)
+		if (use(image) == null)
 			return;
 		var shared = Shader.PARAMS_GROUP == Shader.TEXTURE_image_GROUP;
 		var on = view.on(plane != null ? plane : flat, clip != null ? clip : open, set, device);
@@ -327,7 +344,7 @@ class Renderer {
 		var group = view.groups.get(image);
 		if (group == null) {
 			var entries:Array<hxn.gpu.Descriptors.BindGroupEntry> = [
-				{binding: Shader.TEXTURE_image, texture: image.upload(device)},
+				{binding: Shader.TEXTURE_image, texture: use(image)},
 				{binding: Shader.TEXTURE_image + 1, sampler: sampler}
 			];
 			if (shared)
@@ -388,18 +405,17 @@ private class View {
 	public function new(camera:Camera)
 		this.camera = camera;
 
-	/** Retires and removes the bind groups of `textures` in every plane view. **/
-	public function forget(textures:Array<Texture>, gpu:Gpu):Void
+	/** Retires and removes the bind groups of `texture` in every plane view. **/
+	public function forget(texture:Texture, gpu:Gpu):Void
 		for (sets in planes)
 			for (clips in sets)
-				for (on in clips)
-					for (t in textures) {
-						var group = on.groups.get(t);
-						if (group != null) {
-							gpu.retire(group);
-							on.groups.remove(t);
-						}
+				for (on in clips) {
+					var group = on.groups.get(texture);
+					if (group != null) {
+						gpu.retire(group);
+						on.groups.remove(texture);
 					}
+				}
 
 	/** Closes the textures that the camera drew, and retires the uniform buffers and the bind groups. **/
 	public function close(gpu:Gpu):Void
